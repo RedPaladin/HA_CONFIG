@@ -24,6 +24,12 @@ climate:
 ##### My customization - End ##### 
 
 # Core and optional configurations
+
+# Encrypt the communication between ESPHome and Home Assistant
+api:
+  encryption:
+    key: !secret api_encryption_key
+
 packages:
   network_diagnostics: !include 
     file: /config/esphome/common/network_diagnostics.yaml
