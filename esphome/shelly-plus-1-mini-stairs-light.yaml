@@ -1,4 +1,4 @@
-esphome:
+substitutions:
   name: shelly-plus-1-mini-stairs-light
   device_name: Shelly Plus 1 Mini (Stairs light)
 
