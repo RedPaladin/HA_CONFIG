@@ -1,6 +1,6 @@
 esphome:
   name: shelly-plus-1-mini-stairs-light
-  friendly_name: Shelly Plus 1 Mini (Stairs light)
+  device_name: Shelly Plus 1 Mini (Stairs light)
 
 <<: !include templates/shelly-plus-1-mini.yaml
 
