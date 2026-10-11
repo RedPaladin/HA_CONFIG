@@ -15,6 +15,7 @@ substitutions:
 api:
   encryption:
     key: !secret api_encryption_key
+    
 
 # Customization area
 ##### My customization - Start #####
