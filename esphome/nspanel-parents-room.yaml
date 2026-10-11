@@ -11,19 +11,14 @@ substitutions:
   cooler_relay: "1"
   include_action_wake_up: true     # Register the wake_up API action
 
-# Encrypt the communication between ESPHome and Home Assistant
-api:
-  encryption:
-    key: !secret api_encryption_key
+# Customization area
+##### My customization - Start #####
 api:
   encryption:
     key: !secret api_encryption_key
 ota:
   platform: esphome
   encryption:
-
-# Customization area
-##### My customization - Start #####
 climate:
   - id: !extend thermostat_embedded
     cool_action:
