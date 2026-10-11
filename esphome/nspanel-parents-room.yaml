@@ -15,7 +15,12 @@ substitutions:
 api:
   encryption:
     key: !secret api_encryption_key
-    
+api:
+  encryption:
+    key: !secret api_encryption_key
+ota:
+  platform: esphome
+  encryption:
 
 # Customization area
 ##### My customization - Start #####
