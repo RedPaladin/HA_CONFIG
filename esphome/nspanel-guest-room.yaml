@@ -13,6 +13,12 @@ substitutions:
 
 # Customization area
 ##### My customization - Start #####
+api:
+  encryption:
+    key: !secret api_encryption_key
+ota:
+  platform: esphome
+  encryption:
 climate:
   - id: !extend thermostat_embedded
     cool_action:
