@@ -11,6 +11,7 @@
                     "mysql_password": "Password",
                     "mysql_db": "Database",
                     "mysql_timeout": "Connect Timeout (seconds)",
+                    "mysql_query_timeout": "Query Timeout (seconds)",
                     "mysql_charset": "Charset",
                     "mysql_collation": "Collation",
                     "mysql_autocommit": "Autocommit",
@@ -19,27 +20,14 @@
                     "mysql_readonly": "Read-only connection"
                 },
                 "data_description": {
+                    "mysql_query_timeout": "Sets the maximum duration for the entire database operation. If a query exceeds this limit, the action is cancelled and the connection is rebuilt.",
                     "mysql_use_tls": "Encrypts the traffic to the database. The server must have TLS configured; the connection fails if it does not. The server certificate is not verified, so this protects against reading along on the network, not against a server impersonating yours. Off by default so existing setups keep working.",
-                    "mysql_readonly": "Refuses the Execute action on this connection, whatever the statement says. Use it for a connection that only feeds dashboards or reports, so a write aimed at the wrong connection cannot land here. Off by default."
+                    "mysql_readonly": "Prevents write operations from being executed on this connection. Useful to protect connections used only for dashboards and reports against accidental modifications."
                 }
-            }
-        },
-        "error": {
-            "cannot_connect": "Failed to connect to the server. Check the host, the port and your firewall. Details: {error}",
-            "invalid_auth": "The server refused the username or password.",
-            "unknown_database": "The database does not exist, or this user has no access to it.",
-            "unknown": "Unexpected error while connecting: {error}",
-            "tls_unavailable": "The server accepted the connection but did not encrypt it. Configure TLS on the database, or turn the encryption option off."
-        },
-        "abort": {
-            "already_configured": "This connection is already configured.",
-            "cannot_connect": "Failed to connect during import."
-        }
-    },
-    "options": {
-        "step": {
-            "init": {
-                "title": "Settings",
+            },
+            "reconfigure": {
+                "title": "Change the connection",
+                "description": "Change where and how the connection is made. Query behaviour, such as the row limit and the read-only switch, is under Configure.",
                 "data": {
                     "mysql_host": "Host",
                     "mysql_port": "Port",
@@ -49,14 +37,19 @@
                     "mysql_timeout": "Connect Timeout (seconds)",
                     "mysql_charset": "Charset",
                     "mysql_collation": "Collation",
-                    "mysql_autocommit": "Autocommit",
-                    "mysql_row_limit": "Row Limit (Safety Cap)",
-                    "mysql_use_tls": "Encrypt the connection (TLS)",
-                    "mysql_readonly": "Read-only connection"
+                    "mysql_use_tls": "Encrypt the connection (TLS)"
                 },
                 "data_description": {
-                    "mysql_use_tls": "Encrypts the traffic to the database. The server must have TLS configured; the connection fails if it does not. The server certificate is not verified, so this protects against reading along on the network, not against a server impersonating yours. Off by default so existing setups keep working.",
-                    "mysql_readonly": "Refuses the Execute action on this connection, whatever the statement says. Use it for a connection that only feeds dashboards or reports, so a write aimed at the wrong connection cannot land here. Off by default."
+                    "mysql_password": "Leave empty to keep the current password. It is not shown here.",
+                    "mysql_use_tls": "Encrypts the traffic to the database. The server must have TLS configured; the connection fails if it does not. The server certificate is not verified, so this protects against reading along on the network, not against a server impersonating yours. Off by default so existing setups keep working."
+                }
+            },
+            "reauth_confirm": {
+                "title": "Sign in again",
+                "description": "The database refused the username or password of {connection}. Enter the credentials to use from now on.",
+                "data": {
+                    "mysql_username": "Username",
+                    "mysql_password": "Password"
                 }
             }
         },
@@ -64,8 +57,78 @@
             "cannot_connect": "Failed to connect to the server. Check the host, the port and your firewall. Details: {error}",
             "invalid_auth": "The server refused the username or password.",
             "unknown_database": "The database does not exist, or this user has no access to it.",
+            "connection_refused": "The server refused the connection, and waiting does not fix this. The reason says what to change, for instance the host the account may connect from, a locked account, an expired password, or a setting such as the collation. Details: {error}",
             "unknown": "Unexpected error while connecting: {error}",
             "tls_unavailable": "The server accepted the connection but did not encrypt it. Configure TLS on the database, or turn the encryption option off."
+        },
+        "abort": {
+            "already_configured": "This connection is already configured.",
+            "reauth_successful": "The credentials were updated.",
+            "reconfigure_successful": "The connection was updated."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Query behaviour",
+                "data": {
+                    "mysql_query_timeout": "Query Timeout (seconds)",
+                    "mysql_row_limit": "Row Limit (Safety Cap)",
+                    "mysql_autocommit": "Autocommit",
+                    "mysql_readonly": "Read-only connection"
+                },
+                "data_description": {
+                    "mysql_query_timeout": "Sets the maximum duration for the entire database operation. If a query exceeds this limit, the action is cancelled and the connection is rebuilt.",
+                    "mysql_readonly": "Prevents write operations from being executed on this connection. Useful to protect connections used only for dashboards and reports against accidental modifications."
+                }
+            }
+        }
+    },
+    "exceptions": {
+        "readonly_connection": {
+            "message": "The connection \"{connection}\" is marked read-only, so mysql_query.execute is refused on it whatever the statement says. Use another connection, or turn the read-only option off under Configure."
+        },
+        "empty_statement": {
+            "message": "No SQL statement was given."
+        },
+        "multiple_statements": {
+            "message": "This call carries {count} statements separated by a semicolon. The driver would run every one of them while only the first reports a result, so a call carries exactly one statement."
+        },
+        "write_via_query": {
+            "message": "mysql_query.query only runs statements that read, such as SELECT, WITH, SHOW, DESCRIBE and EXPLAIN. Call mysql_query.execute for a statement that changes anything; the parameters are the same."
+        },
+        "read_via_execute": {
+            "message": "mysql_query.execute only runs statements that change something. Call mysql_query.query for a statement that only reads; it reports the same metadata."
+        },
+        "invalid_auth": {
+            "message": "The database refused the username or password of \"{connection}\". Enter new credentials to continue."
+        },
+        "unknown_database": {
+            "message": "The database of \"{connection}\" does not exist, or its user has no access to it. A new password does not fix this: check the database name and the privileges of the user."
+        },
+        "connection_refused": {
+            "message": "The database server refused the connection of \"{connection}\": {error}. Waiting does not fix this. The reason says what to change, for instance the host the account may connect from, a locked account, an expired password, or a setting such as the collation."
+        },
+        "cannot_connect": {
+            "message": "Could not connect to \"{connection}\": {error}. Home Assistant tries again by itself."
+        },
+        "tls_unavailable": {
+            "message": "\"{connection}\" is set to use TLS, but the server accepted the connection without encrypting it. Configure TLS on the database, or turn the encryption option off."
+        },
+        "no_connection": {
+            "message": "No MySQL connection is loaded. Add one under Settings → Devices & services, or check that it is not failing to start."
+        },
+        "connection_not_loaded": {
+            "message": "The connection \"{connection}\" is not loaded, so it cannot run this call. Check its status under Settings → Devices & services."
+        },
+        "mysql_error": {
+            "message": "The database reported an error: {details}"
+        },
+        "timeout": {
+            "message": "The call on \"{connection}\" timed out while borrowing a connection from the pool or running the statement. The limit is the query timeout of the connection."
+        },
+        "unexpected_error": {
+            "message": "The call failed unexpectedly: {error}"
         }
     },
     "services": {
@@ -79,19 +142,19 @@
                 },
                 "values": {
                     "name": "Values",
-                    "description": "Optional list of values for the %s placeholders in the query, in the order the placeholders appear. Templates are rendered with their native type."
+                    "description": "Optional list of values for the %s placeholders in the query, in the order the placeholders appear. In an automation or script, templates here are rendered by Home Assistant with their native type, so numbers, booleans and none arrive as an int, float, bool or NULL. The values are bound as they arrive."
                 },
                 "db4query": {
-                    "name": "Database for query",
+                    "name": "Database override",
                     "description": "Optionally override the database name for this specific query."
                 },
                 "config_entry": {
                     "name": "Connection",
-                    "description": "The database connection to run this query on. If left empty, the default instance will be used."
+                    "description": "The database connection to run this query on. If left empty, the first loaded connection is used."
                 },
                 "raise_on_error": {
                     "name": "Raise on error",
-                    "description": "Stop the caller with an error when the statement fails, instead of reporting it in the response as succeeded false. Off by default for this action; switch it on to get the behaviour Query has."
+                    "description": "Stop the caller with an error when the statement fails, instead of reporting it in the response as succeeded false. By default this action reports the failure when the call asks for the response, and raises when it does not; switch it on to always get the behaviour Query has."
                 }
             }
         },
@@ -105,15 +168,15 @@
                 },
                 "values": {
                     "name": "Values",
-                    "description": "Optional list of values for the %s placeholders in the query, in the order the placeholders appear. Templates are rendered with their native type."
+                    "description": "Optional list of values for the %s placeholders in the query, in the order the placeholders appear. In an automation or script, templates here are rendered by Home Assistant with their native type, so numbers, booleans and none arrive as an int, float, bool or NULL. The values are bound as they arrive."
                 },
                 "db4query": {
-                    "name": "Database for query",
+                    "name": "Database override",
                     "description": "Optionally override the database name for this specific query."
                 },
                 "config_entry": {
                     "name": "Connection",
-                    "description": "The database connection to run this query on."
+                    "description": "The database connection to run this query on. If left empty, the first loaded connection is used."
                 },
                 "raise_on_error": {
                     "name": "Raise on error",

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -27,7 +26,8 @@ from . import (
     ANNOTATION_DESTRUCTIVE,
     ANNOTATION_NON_IDEMPOTENT,
     ANNOTATION_READ_ONLY,
-    _HAJSONEncoder,
+    dumps,
+    error_result,
     register_tool,
 )
 
@@ -53,14 +53,14 @@ def _text_result(payload: dict[str, Any]) -> dict[str, Any]:
         "content": [
             {
                 "type": "text",
-                "text": json.dumps(payload, indent=2, cls=_HAJSONEncoder),
+                "text": dumps(payload),
             }
         ]
     }
 
 
 def _error_text(message: str) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": message}]}
+    return error_result(message)
 
 
 def _minutes_until(start: datetime) -> float:

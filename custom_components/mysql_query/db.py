@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 import logging
 import re
-import ssl
-from typing import Any
+from typing import Any, Literal
 
 import aiomysql
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.util.ssl import client_context_no_verify
 
 from .const import (
     CONF_AUTOCOMMIT,
@@ -43,25 +45,14 @@ class TLSUnavailableError(Exception):
     """Raised when TLS was asked for but the connection ended up in plain text."""
 
 
+def merged_config(entry: ConfigEntry) -> dict[str, Any]:
+    """Return every setting of an entry: its data and its options together."""
+    return {**entry.data, **entry.options}
+
+
 def tls_requested(config: Mapping[str, Any]) -> bool:
     """Return whether this connection is configured to use TLS."""
     return bool(config.get(CONF_USE_TLS, DEFAULT_USE_TLS))
-
-
-def _tls_context() -> ssl.SSLContext:
-    """Return the TLS context used for an encrypted connection.
-
-    The server certificate is deliberately not checked. A database on a home
-    network nearly always carries a self signed certificate, and demanding a
-    verifiable one would make the option unusable for most setups. This
-    encrypts the traffic, which keeps it from being read off the network; it
-    does not prove the server is the one it claims to be, so a man in the
-    middle presenting its own certificate is not covered.
-    """
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    return context
 
 
 async def async_verify_tls(conn: aiomysql.Connection) -> None:
@@ -88,6 +79,50 @@ async def async_verify_tls(conn: aiomysql.Connection) -> None:
 # A server-side driver error carries (errno, message); a client-side one, such
 # as a refused connection, carries only the message.
 _ERRNO_MESSAGE_ARGS = 2
+
+# MySQL error codes that setup and the config flow tell apart from the rest.
+ERRNO_DATABASE_ACCESS_DENIED = 1044
+ERRNO_ACCESS_DENIED = 1045
+ERRNO_UNKNOWN_DATABASE = 1049
+
+# Failures that say nothing about the settings, only that the server cannot be
+# used right now: the client could not reach it or lost the connection (2002
+# socket, 2003 TCP, 2005 host name, 2006 gone away, 2013 lost), or the server
+# is full or shutting down (1040, 1203 for this user, 1053). Waiting fixes
+# these; any other refusal by the server needs someone to change something.
+TRANSIENT_ERRNOS = frozenset({1040, 1053, 1203, 2002, 2003, 2005, 2006, 2013})
+
+type ConnectFailure = Literal[
+    "invalid_auth", "unknown_database", "cannot_connect", "connection_refused"
+]
+
+
+def classify_connect_error(err: BaseException) -> ConnectFailure:
+    """Return what a failed attempt to connect means for whoever has to fix it.
+
+    Setup and the forms both decide by this, so the same answer from the
+    server always gets the same advice:
+
+    - invalid_auth: the username or password was refused; new ones fix it.
+    - unknown_database: the database does not exist or this user may not use
+      it; a new password does not fix that.
+    - cannot_connect: the server cannot be used right now; waiting fixes it.
+    - connection_refused: any other refusal by the server, such as a host the
+      account may not connect from, a locked account or an expired password;
+      waiting does not fix it.
+    """
+    # An OSError carries an operating system errno, not a MySQL one, and
+    # always means the server could not be reached.
+    if isinstance(err, OSError):
+        return "cannot_connect"
+    errno, _ = error_details(err)
+    if errno == ERRNO_ACCESS_DENIED:
+        return "invalid_auth"
+    if errno in (ERRNO_DATABASE_ACCESS_DENIED, ERRNO_UNKNOWN_DATABASE):
+        return "unknown_database"
+    if errno in TRANSIENT_ERRNOS:
+        return "cannot_connect"
+    return "connection_refused"
 
 
 def build_connection_kwargs(config: Mapping[str, Any]) -> dict[str, Any]:
@@ -119,8 +154,20 @@ def build_connection_kwargs(config: Mapping[str, Any]) -> dict[str, Any]:
 
     # Left out entirely when TLS is off, which is what keeps aiomysql from
     # offering it: it only runs the handshake when a context is present.
+    #
+    # The server certificate is deliberately not checked. A database on a home
+    # network nearly always carries a self signed certificate, and demanding a
+    # verifiable one would make the option unusable for most setups. This
+    # encrypts the traffic, which keeps it from being read off the network; it
+    # does not prove the server is the one it claims to be, so a man in the
+    # middle presenting its own certificate is not covered.
+    #
+    # The context comes from Home Assistant, which builds it once and caches it.
+    # Building one here would load the CA bundle from disk, and this function
+    # runs on the event loop. The cached context is shared, so it must not be
+    # modified.
     if tls_requested(config):
-        kwargs["ssl"] = _tls_context()
+        kwargs["ssl"] = client_context_no_verify()
 
     return kwargs
 
@@ -180,7 +227,7 @@ def error_details(err: BaseException) -> tuple[int | None, str]:
     in ``args`` for server-side errors and a single message for client-side
     ones such as a refused connection.
     """
-    args = getattr(err, "args", ())
+    args: tuple[Any, ...] = err.args
     if len(args) >= _ERRNO_MESSAGE_ARGS and isinstance(args[0], int):
         return args[0], str(args[1])
     if len(args) == 1:

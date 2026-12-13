@@ -4,7 +4,7 @@ substitutions:
   friendly_name: "NSPanel TV Room"
   wifi_ssid: !secret iot_wifi_ssid
   wifi_password: !secret iot_wifi_password
-  # ota_password: !secret ota_password
+  # ota_password: !secret ota_password # use encryption instead
   nextion_update_url: !secret nspanel_url  # Optional
   # Add-on configuration (if needed)
   heater_relay: "1"  # Possible values: "1" or "2"
@@ -19,14 +19,14 @@ api:
 ota:
   platform: esphome
   encryption:
-climate:
-  - id: !extend thermostat_embedded
-    cool_action:
-      - switch.turn_off: relay_${cooler_relay}
-    heat_action:
-      - switch.turn_off: relay_${heater_relay}
-    idle_action:
-      - switch.turn_on: relay_${cooler_relay}
+# climate:
+#   - id: !extend thermostat_embedded
+#     cool_action:
+#       - switch.turn_off: relay_${cooler_relay}
+#     heat_action:
+#       - switch.turn_off: relay_${heater_relay}
+#     idle_action:
+#       - switch.turn_on: relay_${cooler_relay}
 ##### My customization - End ##### 
 
 # Core and optional configurations

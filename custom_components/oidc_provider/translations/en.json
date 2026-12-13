@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OIDC Provider Setup",
+        "description": "Set up OIDC Provider for Home Assistant. This will enable your Home Assistant instance to act as an OpenID Connect provider for external applications. You can change this later with the integration's Configure button.",
+        "data": {
+          "allow_client_metadata_documents": "Allow client metadata documents",
+          "allow_dynamic_registration": "Allow dynamic client registration"
+        },
+        "data_description": {
+          "allow_client_metadata_documents": "Accept clients that identify themselves with an HTTPS URL serving their metadata (Client ID Metadata Documents). Claude, Claude Code and other MCP clients sign in this way without registering first. Home Assistant fetches the document from the public internet when a sign-in starts, and every sign-in through such a client stops on a consent screen showing the client's host.",
+          "allow_dynamic_registration": "Let clients register themselves at /oidc/register (RFC 7591). Only needed for clients that support neither client metadata documents nor a client ID you create for them. Anyone who can reach Home Assistant can then register a client, and every sign-in through such a client stops on a consent screen."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Only a single instance is allowed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "OIDC Provider Options",
+        "description": "To register, edit or revoke clients, open [Manage clients]({clients_url}). To change what the applications signed in with your account can do, or sign them out, open [Connected applications]({sessions_url}).",
+        "data": {
+          "require_pkce": "Require PKCE",
+          "allow_client_metadata_documents": "Allow client metadata documents",
+          "allow_dynamic_registration": "Allow dynamic client registration"
+        },
+        "data_description": {
+          "require_pkce": "Authorization requests must carry an S256 PKCE code challenge, as OAuth 2.1 requires.",
+          "allow_client_metadata_documents": "Accept clients that identify themselves with an HTTPS URL serving their metadata (Client ID Metadata Documents). Claude, Claude Code and other MCP clients sign in this way without registering first. Home Assistant fetches the document from the public internet when a sign-in starts, and every sign-in through such a client stops on a consent screen showing the client's host. Turning this off ends the sessions of these clients at their next token refresh.",
+          "allow_dynamic_registration": "Let clients register themselves at /oidc/register (RFC 7591). Anyone who can reach Home Assistant can then register a client, and every sign-in through such a client stops on a consent screen. Turning this off stops new registrations; clients that already registered keep working until you revoke them."
+        }
+      }
+    }
+  },
+  "config_panel": {
+    "panel": {
+      "loading_title": "One moment",
+      "loading_text": "Loading the authorization request.",
+      "error_title": "Something went wrong",
+      "error_hint": "The authorization could not be completed. Close this page and try again from the application.",
+      "sessions_error_hint": "Your connected applications could not be loaded or changed. Reload the page to try again.",
+      "request_gone": "That sign-in request is no longer valid. To sign in, start again from the application.",
+      "client_from_host": "{client} from {host}"
+    },
+    "consent": {
+      "heading": "Approve access?",
+      "alert": "You're about to give {client} access to your Home Assistant instance.",
+      "redirect": "If you continue, you will be sent to {host}. The application will be able to see:",
+      "scope_openid": "Confirm who you are",
+      "scope_profile": "Your name",
+      "scope_email": "Your email address",
+      "scope_groups": "Your group memberships",
+      "loopback": "This sends you back to an application on your own computer. Only approve if you started this sign-in yourself.",
+      "approve": "Approve",
+      "deny": "Deny",
+      "changed": "The access you can allow changed after this page opened. Check your choice and approve again.",
+      "approved_title": "Access approved",
+      "denied_title": "Access denied",
+      "sending_back": "Sending you back to the application."
+    },
+    "access": {
+      "prompt": "Choose what {app} can do.",
+      "choose_in_detail": "Choose in detail",
+      "back": "Back to levels",
+      "detail_heading": "Choose in detail",
+      "start_from": "Start from a level",
+      "preset_locked": "{level} (not available)",
+      "custom": "Custom",
+      "custom_summary": "Like {level}, except:",
+      "custom_summary_many": "Your own choice for each area, closest to {level}.",
+      "custom_status": "Custom: like {level}, except {differences}.",
+      "custom_status_many": "Custom: your own choice for each area, closest to {level}.",
+      "difference": "{area}: {option}",
+      "last_choice": "Your choice last time",
+      "not_available": "Not available",
+      "locked_choice": "These settings are the same as {level}. {reason}",
+      "fine_print": "When you approve, you go back to {host}.",
+      "fine_print_sees": "{app} will also see your {information}.",
+      "sees_profile": "name",
+      "sees_email": "email address",
+      "sees_groups": "group memberships",
+      "change_later": "You can change what {app} can do, or sign it out, at any time under Connected applications."
+    },
+    "sessions": {
+      "heading": "Connected applications",
+      "intro": "These applications can use your Home Assistant account. Signing one out stops it from getting new access; access it already has runs out within the hour. To get access back, it has to ask you again.",
+      "empty": "No applications are signed in with your Home Assistant account.",
+      "access": "Access: {level}",
+      "meta": "Signed in {signed_in}, last used {last_used}",
+      "never": "never",
+      "change_access": "Change access",
+      "sign_out": "Sign out"
+    },
+    "change": {
+      "heading": "Change access for {client}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "changed": "The access you can allow changed after this page opened. Check your choice and save again.",
+      "saved": "Saved. The access you chose applies the next time {app} gets new access; access it already has runs out within the hour.",
+      "gone": "{app} is no longer signed in, so its access cannot be changed.",
+      "current": "What it has now",
+      "current_detail": "What {app} has now: {level}",
+      "adjusted": "You can no longer allow the access {app} has now. {reason}",
+      "saving": "Saving changes {changes}; Cancel leaves it as it is.",
+      "saving_many": "Saving changes it to the choice below; Cancel leaves it as it is.",
+      "difference": "{area} to {option}",
+      "cancel_keeps": "Cancel keeps the access {app} has now."
+    }
+  }
+}

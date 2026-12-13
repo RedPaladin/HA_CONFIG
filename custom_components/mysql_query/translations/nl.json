@@ -11,6 +11,7 @@
                     "mysql_password": "Wachtwoord",
                     "mysql_db": "Database",
                     "mysql_timeout": "Verbindingstime-out (seconden)",
+                    "mysql_query_timeout": "Query-time-out (seconden)",
                     "mysql_charset": "Tekenset",
                     "mysql_collation": "Collatie",
                     "mysql_autocommit": "Autocommit",
@@ -19,27 +20,14 @@
                     "mysql_readonly": "Alleen-lezen verbinding"
                 },
                 "data_description": {
+                    "mysql_query_timeout": "Stelt de maximale tijdsduur in voor de gehele database-aanroep. Als een query deze limiet overschrijdt, wordt de actie geannuleerd en de verbinding opnieuw opgebouwd.",
                     "mysql_use_tls": "Versleutelt het verkeer naar de database. De server moet TLS geconfigureerd hebben; zonder TLS mislukt de verbinding. Het servercertificaat wordt niet gecontroleerd, dus dit beschermt tegen meelezen op het netwerk, niet tegen een server die zich voordoet als de jouwe. Standaard uit, zodat bestaande installaties blijven werken.",
-                    "mysql_readonly": "Weigert de Uitvoeren-actie op deze verbinding, wat het statement ook zegt. Gebruik dit voor een verbinding die alleen dashboards of rapportages voedt, zodat een schrijfactie die op de verkeerde verbinding terechtkomt hier niet landt. Standaard uit."
+                    "mysql_readonly": "Voorkomt dat er schrijfopdrachten op deze verbinding worden uitgevoerd. Handig om verbindingen voor dashboards en rapportages te beschermen tegen onbedoelde aanpassingen."
                 }
-            }
-        },
-        "error": {
-            "cannot_connect": "Verbinden met de server is mislukt. Controleer de host, de poort en je firewall. Details: {error}",
-            "invalid_auth": "De server weigerde de gebruikersnaam of het wachtwoord.",
-            "unknown_database": "De database bestaat niet, of deze gebruiker heeft er geen toegang toe.",
-            "unknown": "Onverwachte fout bij het verbinden: {error}",
-            "tls_unavailable": "De server accepteerde de verbinding maar versleutelde die niet. Configureer TLS op de database, of zet de versleutelingsoptie uit."
-        },
-        "abort": {
-            "already_configured": "Deze verbinding is al geconfigureerd.",
-            "cannot_connect": "Verbinden tijdens het importeren is mislukt."
-        }
-    },
-    "options": {
-        "step": {
-            "init": {
-                "title": "Instellingen",
+            },
+            "reconfigure": {
+                "title": "De verbinding wijzigen",
+                "description": "Wijzig waar en hoe de verbinding wordt gemaakt. Het gedrag van queries, zoals de rijlimiet en de alleen-lezen-schakelaar, staat onder Configureren.",
                 "data": {
                     "mysql_host": "Host",
                     "mysql_port": "Poort",
@@ -49,14 +37,19 @@
                     "mysql_timeout": "Verbindingstime-out (seconden)",
                     "mysql_charset": "Tekenset",
                     "mysql_collation": "Collatie",
-                    "mysql_autocommit": "Autocommit",
-                    "mysql_row_limit": "Rijlimiet (veiligheidsgrens)",
-                    "mysql_use_tls": "Verbinding versleutelen (TLS)",
-                    "mysql_readonly": "Alleen-lezen verbinding"
+                    "mysql_use_tls": "Verbinding versleutelen (TLS)"
                 },
                 "data_description": {
-                    "mysql_use_tls": "Versleutelt het verkeer naar de database. De server moet TLS geconfigureerd hebben; zonder TLS mislukt de verbinding. Het servercertificaat wordt niet gecontroleerd, dus dit beschermt tegen meelezen op het netwerk, niet tegen een server die zich voordoet als de jouwe. Standaard uit, zodat bestaande installaties blijven werken.",
-                    "mysql_readonly": "Weigert de Uitvoeren-actie op deze verbinding, wat het statement ook zegt. Gebruik dit voor een verbinding die alleen dashboards of rapportages voedt, zodat een schrijfactie die op de verkeerde verbinding terechtkomt hier niet landt. Standaard uit."
+                    "mysql_password": "Laat leeg om het huidige wachtwoord te houden. Het wordt hier niet getoond.",
+                    "mysql_use_tls": "Versleutelt het verkeer naar de database. De server moet TLS geconfigureerd hebben; zonder TLS mislukt de verbinding. Het servercertificaat wordt niet gecontroleerd, dus dit beschermt tegen meelezen op het netwerk, niet tegen een server die zich voordoet als de jouwe. Standaard uit, zodat bestaande installaties blijven werken."
+                }
+            },
+            "reauth_confirm": {
+                "title": "Opnieuw inloggen",
+                "description": "De database weigerde de gebruikersnaam of het wachtwoord van {connection}. Vul de gegevens in die je voortaan wilt gebruiken.",
+                "data": {
+                    "mysql_username": "Gebruikersnaam",
+                    "mysql_password": "Wachtwoord"
                 }
             }
         },
@@ -64,8 +57,78 @@
             "cannot_connect": "Verbinden met de server is mislukt. Controleer de host, de poort en je firewall. Details: {error}",
             "invalid_auth": "De server weigerde de gebruikersnaam of het wachtwoord.",
             "unknown_database": "De database bestaat niet, of deze gebruiker heeft er geen toegang toe.",
+            "connection_refused": "De server weigerde de verbinding, en wachten lost dit niet op. De reden zegt wat er moet veranderen, bijvoorbeeld vanaf welke host het account mag verbinden, een geblokkeerd account, een verlopen wachtwoord of een instelling zoals de collation. Details: {error}",
             "unknown": "Onverwachte fout bij het verbinden: {error}",
             "tls_unavailable": "De server accepteerde de verbinding maar versleutelde die niet. Configureer TLS op de database, of zet de versleutelingsoptie uit."
+        },
+        "abort": {
+            "already_configured": "Deze verbinding is al geconfigureerd.",
+            "reauth_successful": "De inloggegevens zijn bijgewerkt.",
+            "reconfigure_successful": "De verbinding is bijgewerkt."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Gedrag van queries",
+                "data": {
+                    "mysql_query_timeout": "Query-time-out (seconden)",
+                    "mysql_row_limit": "Rijlimiet (veiligheidsgrens)",
+                    "mysql_autocommit": "Autocommit",
+                    "mysql_readonly": "Alleen-lezen verbinding"
+                },
+                "data_description": {
+                    "mysql_query_timeout": "Stelt de maximale tijdsduur in voor de gehele database-aanroep. Als een query deze limiet overschrijdt, wordt de actie geannuleerd en de verbinding opnieuw opgebouwd.",
+                    "mysql_readonly": "Voorkomt dat er schrijfopdrachten op deze verbinding worden uitgevoerd. Handig om verbindingen voor dashboards en rapportages te beschermen tegen onbedoelde aanpassingen."
+                }
+            }
+        }
+    },
+    "exceptions": {
+        "readonly_connection": {
+            "message": "De verbinding \"{connection}\" staat op alleen-lezen, dus mysql_query.execute wordt hierop geweigerd, ongeacht wat het statement zegt. Gebruik een andere verbinding, of zet de alleen-lezen-optie uit via Configureren."
+        },
+        "empty_statement": {
+            "message": "Er is geen SQL-statement opgegeven."
+        },
+        "multiple_statements": {
+            "message": "Deze aanroep bevat {count} statements gescheiden door een puntkomma. De driver zou ze allemaal uitvoeren terwijl alleen de eerste een resultaat rapporteert, daarom moet een aanroep precies één statement bevatten."
+        },
+        "write_via_query": {
+            "message": "mysql_query.query voert alleen statements uit die lezen, zoals SELECT, WITH, SHOW, DESCRIBE en EXPLAIN. Roep mysql_query.execute aan voor een statement dat iets wijzigt; de parameters zijn hetzelfde."
+        },
+        "read_via_execute": {
+            "message": "mysql_query.execute voert alleen statements uit die iets wijzigen. Roep mysql_query.query aan voor een statement dat alleen leest; die rapporteert dezelfde metadata."
+        },
+        "invalid_auth": {
+            "message": "De database weigerde de gebruikersnaam of het wachtwoord van \"{connection}\". Vul nieuwe inloggegevens in om door te gaan."
+        },
+        "unknown_database": {
+            "message": "De database van \"{connection}\" bestaat niet, of de gebruiker heeft er geen toegang toe. Een nieuw wachtwoord lost dit niet op: controleer de databasenaam en de rechten van de gebruiker."
+        },
+        "connection_refused": {
+            "message": "De databaseserver weigerde de verbinding van \"{connection}\": {error}. Wachten lost dit niet op. De reden zegt wat er moet veranderen, bijvoorbeeld vanaf welke host het account mag verbinden, een geblokkeerd account, een verlopen wachtwoord of een instelling zoals de collation."
+        },
+        "cannot_connect": {
+            "message": "Verbinden met \"{connection}\" is mislukt: {error}. Home Assistant probeert het zelf opnieuw."
+        },
+        "tls_unavailable": {
+            "message": "\"{connection}\" staat ingesteld op TLS, maar de server accepteerde de verbinding zonder te versleutelen. Configureer TLS op de database, of zet de versleutelingsoptie uit."
+        },
+        "no_connection": {
+            "message": "Er is geen MySQL-verbinding geladen. Voeg er een toe onder Instellingen → Apparaten & services, of controleer of die niet bij het opstarten faalt."
+        },
+        "connection_not_loaded": {
+            "message": "De verbinding \"{connection}\" is niet geladen en kan deze aanroep dus niet uitvoeren. Controleer de status onder Instellingen → Apparaten & services."
+        },
+        "mysql_error": {
+            "message": "De database meldde een fout: {details}"
+        },
+        "timeout": {
+            "message": "De aanroep op \"{connection}\" liep op een time-out tijdens het lenen van een connectie uit de pool of het uitvoeren van het statement. De grens is de query-time-out van de verbinding."
+        },
+        "unexpected_error": {
+            "message": "De aanroep mislukte onverwacht: {error}"
         }
     },
     "services": {
@@ -79,19 +142,19 @@
                 },
                 "values": {
                     "name": "Waarden",
-                    "description": "Optionele lijst met waarden voor de %s-plaatshouders in de query, in de volgorde waarin de plaatshouders voorkomen. Templates behouden hun eigen datatype."
+                    "description": "Optionele lijst met waarden voor de %s-plaatshouders in de query, in de volgorde waarin de plaatshouders voorkomen. In een automatisering of script rendert Home Assistant templates hier met hun eigen datatype, dus getallen, booleans en none komen binnen als int, float, bool of NULL. De waarden worden gebonden zoals ze binnenkomen."
                 },
                 "db4query": {
-                    "name": "Database voor query",
+                    "name": "Database overschrijven",
                     "description": "Overschrijf optioneel de databasenaam voor deze specifieke query."
                 },
                 "config_entry": {
                     "name": "Verbinding",
-                    "description": "De databaseverbinding waarop deze query wordt uitgevoerd. Laat leeg om de standaardinstantie te gebruiken."
+                    "description": "De databaseverbinding waarop deze query wordt uitgevoerd. Laat leeg om de eerste geladen verbinding te gebruiken."
                 },
                 "raise_on_error": {
                     "name": "Fout opwerpen",
-                    "description": "Stop de aanroeper met een fout als het statement mislukt, in plaats van dit in de response te melden als succeeded false. Standaard uit bij deze actie; zet het aan voor het gedrag van Query."
+                    "description": "Stop de aanroeper met een fout als het statement mislukt, in plaats van dit in de response te melden als succeeded false. Standaard meldt deze actie de fout als de aanroep om de response vraagt, en werpt ze een fout op als dat niet zo is; zet het aan om altijd het gedrag van Query te krijgen."
                 }
             }
         },
@@ -105,15 +168,15 @@
                 },
                 "values": {
                     "name": "Waarden",
-                    "description": "Optionele lijst met waarden voor de %s-plaatshouders in de query, in de volgorde waarin de plaatshouders voorkomen. Templates behouden hun eigen datatype."
+                    "description": "Optionele lijst met waarden voor de %s-plaatshouders in de query, in de volgorde waarin de plaatshouders voorkomen. In een automatisering of script rendert Home Assistant templates hier met hun eigen datatype, dus getallen, booleans en none komen binnen als int, float, bool of NULL. De waarden worden gebonden zoals ze binnenkomen."
                 },
                 "db4query": {
-                    "name": "Database voor query",
+                    "name": "Database overschrijven",
                     "description": "Overschrijf optioneel de databasenaam voor deze specifieke query."
                 },
                 "config_entry": {
                     "name": "Verbinding",
-                    "description": "De databaseverbinding waarop deze query wordt uitgevoerd."
+                    "description": "De databaseverbinding waarop deze query wordt uitgevoerd. Laat leeg om de eerste geladen verbinding te gebruiken."
                 },
                 "raise_on_error": {
                     "name": "Fout opwerpen",

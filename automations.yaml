@@ -79,7 +79,6 @@
       entity01: lock.front_door
       left_button_entity: script.cycle_cover_tilt_all_2nd_floor
       left_button_name: Tilt change
-      indoortemp: sensor.nspanel_livingroom_temperature
       screensaver_display_time: false
       home_custom_button01_icon: ''
       home_custom_button03: alarm_control_panel.alarmo
@@ -89,8 +88,6 @@
       - 200
       - 204
       - 200
-      home_value04: sensor.envoy_482329131221_current_power_production
-      home_value04_icon: mdi:sun-angle-outline
       home_button06_icon: mdi:lightning-bolt
       entity_page01_label: Electricity
       entities_entity01: sensor.energy_production_today_2
@@ -120,17 +117,24 @@
       right_button_name: ' Xmas tree'
       home_custom_button03_name: Home Alarm
       home_value03: sensor.dishwasher_remaining_program_time
-      chip02: binary_sensor.windows_left_living_room_contact
+      chip02: binary_sensor.patio_door_living_room_contact
       alarm: light.wled_kitchen
       home_custom_button07_icon: mdi:led-strip-variant
       right_button_entity: switch.hombli_smart_socket_socket_1
-      chip03: binary_sensor.windows_right_living_room_contact
+      chip03: binary_sensor.windows_left_living_room_contact
       entities_entity08: sensor.envoy_482329131221_battery
       entities_entity08_name: Battery charge
       entities_entity05_name: Current power consumption
       entities_entity04_name: Current power production
-      chip04_icon: ''
+      chip04_icon: mdi:window-open-variant
       chip04_inverted: false
+      chip04: binary_sensor.windows_left_living_room_contact
+      chip03_icon: mdi:arrow-left
+      chip05: binary_sensor.windows_right_living_room_contact
+      chip05_icon: mdi:window-open-variant
+      chip06: binary_sensor.windows_right_living_room_contact
+      chip06_icon: mdi:arrow-right
+      button_tap_behavior: details_when_adjustable
 - id: '1720092224522'
   alias: NSPanel Guest Room Blueprint
   description: ''
@@ -149,13 +153,10 @@
       home_custom_button01: climate.nspanel_guest_room_thermostat
       home_custom_button01_icon: ''
       home_indoor_temp_icon: ''
-      home_value04_icon: ''
       home_button06_icon: mdi:lightning-bolt
       entity_page01_label: Electricity
       entities_entity01: sensor.energy_production_today_2
       entities_entity02: sensor.energy_consumption_today
-      entities_entity04: sensor.envoy_482329131221_current_power_production
-      entities_entity04_icon: mdi:solar-power
       entities_entity05: sensor.envoy_482329131221_current_power_consumption
       entities_entity05_icon: mdi:home-lightning-bolt-outline
       entities_entity07: sensor.envoy_482329131221_current_net_power_consumption
@@ -175,7 +176,6 @@
       left_button_name: Tilt change
       right_button_name: ' '
       utilities_enabled: false
-      indoortemp: sensor.thermometer_guests_room_temperature
       home_value01: sensor.thermometer_guests_room_humidity
       home_custom_button07_icon: ''
       home_custom_button05: cover.esp32_wroom_32_dev_2_canopy_cover
@@ -187,6 +187,8 @@
       entities_entity08_name: Battery charge
       entities_entity05_name: Current power consumption
       entities_entity04_name: Current power production
+      chip02: binary_sensor.patio_door_guests_room_contact
+      button_tap_behavior: details_when_adjustable
 - id: '1720449330389'
   alias: NSPanel Kids Room Blueprint
   description: ''
@@ -197,7 +199,7 @@
       weather_entity: weather.weather_at_1400
       outdoortemp: sensor.i_regul_heatpump_external_temperature
       timezone: Europe/Zurich (CET-1CEST,M3.5.0,M10.5.0/3)
-      climate: climate.nspanel_parents_room_thermostat
+      climate: climate.nspanel_kids_room_thermostat
       qrcode_enabled: true
       qrcode_label: U4YRDC4XT4
       qrcode_value: WIFI:T:WPA;S:Sunrise_Wi-Fi_5E35B5;P:U4YRDC4XT4;;
@@ -206,14 +208,10 @@
       left_button_entity: script.cycle_cover_tilt_kids_1st_floor
       left_button_name: Tilt change
       home_indoor_temp_icon: ''
-      home_value04: sensor.envoy_482329131221_current_power_production
-      home_value04_icon: mdi:sun-angle-outline
       home_button06_icon: mdi:lightning-bolt
       entity_page01_label: Electricity
       entities_entity01: sensor.energy_production_today_2
       entities_entity02: sensor.energy_consumption_today
-      entities_entity04: sensor.envoy_482329131221_current_power_production
-      entities_entity04_icon: mdi:solar-power
       entities_entity05: sensor.envoy_482329131221_current_power_consumption
       entities_entity05_icon: mdi:home-lightning-bolt-outline
       entities_entity07: sensor.envoy_482329131221_current_net_power_consumption
@@ -232,19 +230,24 @@
       home_custom_button06: alarm_control_panel.alarmo
       home_custom_button06_icon: mdi:shield-lock-outline
       home_custom_button06_name: Home Alarm
-      indoortemp: sensor.thermometer_kids_room_temperature
       home_value01: sensor.thermometer_kids_room_humidity
       alarm: light.smart_bulb_kids_room
-      chip01: lock.front_door
-      chip02: binary_sensor.windows_kids_room_contact
       right_button_entity: script.play_random_rtttl_song_nspanel_kids_room
       right_button_name: Random song
-      chip03: binary_sensor.windows_parents_room_contact
       entity01: lock.front_door
       entities_entity08: sensor.envoy_482329131221_battery
       entities_entity08_name: Battery charge
       entities_entity05_name: Current power consumption
       entities_entity04_name: Current power production
+      chip02: binary_sensor.windows_kids_room_contact
+      chip03: binary_sensor.windows_kids_room_contact
+      chip02_icon: mdi:arrow-left
+      chip03_icon: mdi:window-open-variant
+      chip04: binary_sensor.windows_parents_room_contact
+      chip04_icon: mdi:window-open-variant
+      chip05: binary_sensor.windows_parents_room_contact
+      chip05_icon: mdi:arrow-right
+      button_tap_behavior: details_when_adjustable
 - id: '1720449359197'
   alias: NSPanel Parents Room Blueprint
   description: ''
@@ -273,14 +276,10 @@
       - 200
       - 200
       - 200
-      home_value04: sensor.envoy_482329131221_current_power_production
-      home_value04_icon: mdi:sun-angle-outline
       home_button06_icon: mdi:lightning-bolt
       entity_page01_label: Electricity
       entities_entity01: sensor.energy_production_today_2
       entities_entity02: sensor.energy_consumption_today
-      entities_entity04: sensor.envoy_482329131221_current_power_production
-      entities_entity04_icon: mdi:solar-power
       entities_entity05: sensor.envoy_482329131221_current_power_consumption
       entities_entity05_icon: mdi:home-lightning-bolt-outline
       entities_entity07: sensor.envoy_482329131221_current_net_power_consumption
@@ -299,7 +298,6 @@
       home_custom_button06: alarm_control_panel.alarmo
       home_custom_button06_icon: mdi:shield-lock-outline
       home_custom_button06_name: Home Alarm
-      indoortemp: sensor.thermometer_parents_room_temperature
       home_value01: sensor.thermometer_parents_room_humidity
       left_button_entity: script.cycle_cover_tilt_parents_1st_floor
       left_button_name: Tilt change
@@ -307,12 +305,19 @@
       right_button_entity: light.shelly_plus_1_mini_stairs_light_stairs_light
       right_button_name: Stairs light
       chip01: lock.front_door
-      chip02: binary_sensor.windows_parents_room_contact
+      chip02: binary_sensor.windows_kids_room_contact
       chip03: binary_sensor.windows_kids_room_contact
       entities_entity08: sensor.envoy_482329131221_battery
       entities_entity08_name: Battery charge
       entities_entity05_name: Current power consumption
       entities_entity04_name: Current power production
+      chip02_icon: mdi:arrow-left
+      chip03_icon: mdi:window-open-variant
+      chip04: binary_sensor.windows_parents_room_contact
+      chip04_icon: mdi:window-open-variant
+      chip05: binary_sensor.windows_parents_room_contact
+      chip05_icon: mdi:arrow-right
+      button_tap_behavior: details_when_adjustable
 - id: '1721735374228'
   alias: Electricity tariff week days
   description: ''
@@ -407,14 +412,10 @@
       - 255
       - 255
       - 255
-      home_value04: sensor.envoy_482329131221_current_power_production
-      home_value04_icon: mdi:sun-angle-outline
       home_button06_icon: mdi:lightning-bolt
       entity_page01_label: Electricity
       entities_entity01: sensor.energy_production_today_2
       entities_entity02: sensor.energy_consumption_today
-      entities_entity04: sensor.envoy_482329131221_current_power_production
-      entities_entity04_icon: mdi:solar-power
       entities_entity05: sensor.envoy_482329131221_current_power_consumption
       entities_entity05_icon: mdi:home-lightning-bolt-outline
       entities_entity07: sensor.envoy_482329131221_current_net_power_consumption
@@ -430,74 +431,28 @@
       home_custom_button06_icon: mdi:lamp
       home_custom_button05: alarm_control_panel.alarmo
       home_custom_button05_name: Home Alarm
-      indoortemp: sensor.nspanel_tv_room_temperature
       home_value01: sensor.thermometer_tv_room_humidity
       home_custom_button07_icon: ''
       chip01: lock.front_door
-      chip02: binary_sensor.shelly_plus_1_mini_spare_1_fan_running
+      chip02: binary_sensor.patio_door_tv_room_contact
       home_custom_button05_icon: mdi:shield-lock-outline
       chip01_icon: ''
       chip02_icon: ''
       right_button_entity: light.switch_tv_bracket_lamp
       right_button_name: TV light
       home_custom_button02: media_player.piece_a_vivre
-      chip03: binary_sensor.shelly_plus_1_mini_reduit_fan_running
+      chip03: binary_sensor.shelly_plus_pm_mini_reduit1_cycle_active
       entity01: lock.front_door
       home_custom_button06: script.show_tv_room_bracket_lamp
       entities_entity08: sensor.envoy_482329131221_battery
       entities_entity08_name: Battery charge
       entities_entity05_name: Current power consumption
       entities_entity04_name: Current power production
-- id: '1733298456777'
-  alias: "\U0001F385 XMas lights"
-  description: Turn on and off the christmas lights depending of the time and day
-    of week
-  triggers:
-  - id: on_all
-    at: 06:00:00
-    trigger: time
-  - id: off_outlet
-    at: 08:30:00
-    trigger: time
-    weekday:
-    - sat
-    - sun
-  - id: off_all
-    at: 08:30:00
-    trigger: time
-    weekday:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
-  - id: on_tree
-    at: '11:30:00'
-    trigger: time
-    weekday:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
-  - id: off_tree
-    at: '13:00:00'
-    trigger: time
-    weekday:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
-  - id: on_all
-    trigger: sun
-    event: sunset
-    offset: -01:00:00
-  - id: off_all
-    at: '23:00:00'
-    trigger: time
-  conditions: []
-  actions:
+      chip05: binary_sensor.shelly_plus_1_mini_reduit_fan_running
+      chip04: binary_sensor.shelly_plus_1_mini_spare_1_fan_running
+      chip03_icon: mdi:washing-machine
+      button_tap_behavior: details_when_adjustable
+- actions:
   - choose:
     - conditions:
       - condition: template
@@ -505,48 +460,73 @@
       sequence:
       - action: switch.turn_on
         target:
-          entity_id: group.xmaslights
-  - choose:
+          entity_id:
+          - switch.shelly_plus_1_mini_balcony_plug_shelly_plus_1_mini_balcony_plug_plug
+          - switch.hombli_smart_socket_socket_1
     - conditions:
       - condition: template
         value_template: '{{ trigger.id == ''off_all'' }}'
       sequence:
       - action: switch.turn_off
         target:
-          entity_id: group.xmaslights
-  - choose:
+          entity_id:
+          - switch.shelly_plus_1_mini_balcony_plug_shelly_plus_1_mini_balcony_plug_plug
+          - switch.hombli_smart_socket_socket_1
     - conditions:
       - condition: template
-        value_template: '{{ trigger.id == ''on_outlet'' }}'
+        value_template: '{{ trigger.id == ''morning_off'' }}'
       sequence:
-      - action: switch.turn_on
-        target:
-          entity_id: switch.shelly_plus_1_mini_terrace_outl_shelly_plus_1_mini_terrace_outlet_outlet
-  - choose:
+      - else:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.shelly_plus_1_mini_balcony_plug_shelly_plus_1_mini_balcony_plug_plug
+        if:
+        - condition: state
+          entity_id: binary_sensor.workday_sensor_ch_vd
+          state: 'on'
+        then:
+        - action: switch.turn_off
+          target:
+            entity_id:
+            - switch.shelly_plus_1_mini_balcony_plug_shelly_plus_1_mini_balcony_plug_plug
+            - switch.hombli_smart_socket_socket_1
     - conditions:
       - condition: template
-        value_template: '{{ trigger.id == ''off_outlet'' }}'
+        value_template: '{{ trigger.id in [''on_tree'', ''off_tree''] }}'
+      - condition: state
+        entity_id: binary_sensor.workday_sensor_ch_vd
+        state: 'on'
       sequence:
-      - action: switch.turn_off
-        target:
-          entity_id: switch.shelly_plus_1_mini_terrace_outl_shelly_plus_1_mini_terrace_outlet_outlet
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ trigger.id == ''on_tree'' }}'
-      sequence:
-      - action: switch.turn_on
+      - action: '{{ ''switch.turn_on'' if trigger.id == ''on_tree'' else ''switch.turn_off''
+          }}'
         target:
           entity_id: switch.hombli_smart_socket_socket_1
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ trigger.id == ''off_tree'' }}'
-      sequence:
-      - action: switch.turn_off
-        target:
-          entity_id: switch.hombli_smart_socket_socket_1
+  alias: "\U0001F385 XMas lights"
+  conditions: []
+  description: Turn on and off the christmas lights depending on the time and on working
+    days / weekends and Vaud public holidays (binary_sensor.workday_sensor_ch_vd)
+  id: '1733298456777'
   mode: single
+  triggers:
+  - at: 06:00:00
+    id: on_all
+    trigger: time
+  - at: 08:30:00
+    id: morning_off
+    trigger: time
+  - at: '11:30:00'
+    id: on_tree
+    trigger: time
+  - at: '13:00:00'
+    id: off_tree
+    trigger: time
+  - event: sunset
+    id: on_all
+    offset: -01:00:00
+    trigger: sun
+  - at: '23:00:00'
+    id: off_all
+    trigger: time
 - id: '1741694468865'
   alias: Switch Kids Room Smart Bulb Toogle
   description: ''
@@ -567,23 +547,28 @@
       minutes: 0
       seconds: 0
       milliseconds: 500
+    enabled: false
   - condition: state
     entity_id: light.smart_bulb_kids_room
     state: 'on'
+    enabled: false
   - action: esphome.nspanel_kids_room_wake_up
     metadata: {}
     data:
       reset_timer: false
+    enabled: false
   - delay:
       hours: 0
       minutes: 0
       seconds: 0
       milliseconds: 500
+    enabled: false
   - action: esphome.nspanel_kids_room_entity_details_show
     metadata: {}
     data:
       back_page: home
       entity: light.smart_bulb_kids_room
+    enabled: false
   mode: single
 - id: '1741937975029'
   alias: Switch TV Room Smart Bulb Toogle
@@ -732,8 +717,7 @@
       target:
         entity_id: input_boolean.party_lights
   mode: single
-- id: '1748598239197'
-  alias: Set WC fan delay on
+- alias: Set WC fan delays
   description: ''
   triggers:
   - at: 06:00:00
@@ -753,6 +737,11 @@
         data:
           value: 0
         action: number.set_value
+      - target:
+          entity_id: number.shelly_plus_1_mini_spare_1_delay_off
+        data:
+          value: 300
+        action: number.set_value
     - conditions:
       - condition: trigger
         id: late_morning_trigger
@@ -762,6 +751,13 @@
         data:
           value: 90
         action: number.set_value
+      - target:
+          entity_id: number.shelly_plus_1_mini_spare_1_delay_off
+        data:
+          value: 120
+        action: number.set_value
+  mode: single
+  id: '1748598239197'
 - id: '1762951988568'
   alias: Cycle started and completed Notification
   description: ''
@@ -911,19 +907,6 @@
           entity_id: switch.switch_balcony_l2
         data: {}
   mode: single
-- id: '1778829299880'
-  alias: Simulation presence event
-  description: ''
-  triggers:
-  - trigger: event
-    event_type: presence_simulation_change
-  conditions: []
-  actions:
-  - action: notify.notify
-    metadata: {}
-    data:
-      message: Action made by simulation
-  mode: single
 - id: '1783608173518'
   alias: Switch TV Room Bracket Lamp
   description: ''
@@ -969,7 +952,7 @@
       - action: esphome.nspanel_{{ repeat.item }}_icon
         data:
           page: chips
-          id: chip04
+          id: chip06
           icon: '{{ moon_icons.get(states(''sensor.moon_phase''), '''') }}'
           icon_color:
           - 255
@@ -993,206 +976,151 @@
       waning_gibbous: 
       last_quarter: 
       waning_crescent: 
-- id: '1787669434309'
-  alias: NSPanel Guest Room - Solar/Battery Display
-  description: Display solar production if > 0W, otherwise display battery level
+- id: '1791959132841'
+  alias: Switch Kitchen LED following sun
+  description: ''
   triggers:
   - trigger: state
-    entity_id: sensor.envoy_482329131221_current_power_production
-  - trigger: state
-    entity_id: sensor.envoy_482329131221_battery
+    entity_id:
+    - switch.switch_kitchen
+    - light.shelly_plus_1_mini_stairs_light_stairs_light
+    to:
+    - 'on'
+    - 'off'
+  - trigger: sun
+    event: sunset
+    offset: -01:00:00
+    id: night_start
+  - trigger: sun
+    event: sunrise
+    offset: 01:00:00
+    id: night_end
+  - trigger: homeassistant
+    event: start
   actions:
-  - choose:
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.envoy_482329131221_current_power_production
-        above: 0
-      sequence:
-      - data:
-          page: home
-          id: value04
-          txt_list:
-          - '{{ (states(''sensor.envoy_482329131221_current_power_production'') |
-            float(0) | round(3)) | string + ''kW'' }}'
-        action: esphome.nspanel_guest_room_component_text_list
-      - data:
-          page: home
-          id: value04_icon
-          icon: 8
-          icon_color:
-          - 255
-          - 192
-          - 0
-          visible: true
-        action: esphome.nspanel_guest_room_icon
-    default:
-    - data:
-        page: home
-        id: value04
-        txt_list:
-        - '{{ (states(''sensor.envoy_482329131221_battery'') | float(0) | round(0))
-          | string + ''%'' }}'
-      action: esphome.nspanel_guest_room_component_text_list
-    - choose:
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            > 95 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 0
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 90 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 0
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 80 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 50
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 70 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 100
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 60 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 150
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 50 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 200
-            - 255
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 40 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 255
-            - 200
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 30 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 255
-            - 150
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 20 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 255
-            - 100
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      - conditions:
-        - condition: template
-          value_template: '{{ states(''sensor.envoy_482329131221_battery'') | float(0)
-            >= 10 }}'
-        sequence:
-        - data:
-            page: home
-            id: value04_icon
-            icon: 
-            icon_color:
-            - 255
-            - 50
-            - 0
-            visible: true
-          action: esphome.nspanel_guest_room_icon
-      default:
-      - data:
-          page: home
-          id: value04_icon
-          icon: 
-          icon_color:
-          - 255
-          - 0
-          - 0
-          visible: true
-        action: esphome.nspanel_guest_room_icon
+  - if:
+    - condition: or
+      conditions:
+      - condition: trigger
+        id: night_start
+      - condition: and
+        conditions:
+        - condition: not
+          conditions:
+          - condition: trigger
+            id: night_end
+        - condition: or
+          conditions:
+          - condition: sun
+            after: sunset
+            after_offset: -01:00:00
+          - condition: sun
+            before: sunrise
+            before_offset: 01:00:00
+    - condition: or
+      conditions:
+      - condition: state
+        entity_id: switch.switch_kitchen
+        state: 'on'
+      - condition: state
+        entity_id: light.shelly_plus_1_mini_stairs_light_stairs_light
+        state: 'on'
+    then:
+    - action: light.turn_on
+      target:
+        entity_id: light.wled_kitchen
+    else:
+    - action: light.turn_off
+      target:
+        entity_id: light.wled_kitchen
   mode: single
+- id: f04a793a-cbce-43e1-94da-63f434a18a81
+  alias: NSPanel - Rooms - night/day temperature
+  description: 20 °C in all rooms from 22:00 to 06:00, 22 °C the rest of the time.
+  triggers:
+  - at: '22:00:00'
+    id: night
+    trigger: time
+  - at: 06:00:00
+    id: day
+    trigger: time
+  - event: start
+    id: startup
+    trigger: homeassistant
+  actions:
+  - variables:
+      target_temp: '{% set h = now().hour %}{{ night_temp if (h >= 22 or h < 6) else
+        day_temp }}'
+  - repeat:
+      for_each: '{{ panels }}'
+      sequence:
+      - action: climate.set_temperature
+        data:
+          temperature: '{{ target_temp }}'
+        target:
+          entity_id: climate.nspanel_{{ repeat.item }}_thermostat
+  mode: single
+  variables:
+    day_temp: 22
+    night_temp: 20
+    panels:
+    - livingroom
+    - tv_room
+    - guest_room
+    - parents_room
+- alias: Stores - Inclinaison des lamelles selon le soleil (façade 320°)
+  description: Oriente les lamelles des stores descendus (2ème droite/gauche, chambres
+    parents/enfants) pour bloquer le soleil direct (angle de coupure) quand le soleil
+    éclaire la façade orientée à 320° (nord-ouest). Lamelles ouvertes à plat sinon.
+    Ne descend ni ne remonte jamais les stores.
+  mode: single
+  triggers:
+  - trigger: time_pattern
+    minutes: /5
+  - trigger: state
+    entity_id: sun.sun
+  conditions: []
+  actions:
+  - variables:
+      facade: 320
+      az: '{{ state_attr(''sun.sun'',''azimuth'') | float(0) }}'
+      el: '{{ state_attr(''sun.sun'',''elevation'') | float(-90) }}'
+      diff: '{{ ((az - facade + 540) % 360) - 180 }}'
+      target_tilt: '{% if diff | abs < 85 and el > 2 %}{% set alpha = atan(tan(el
+        * pi / 180) / cos(diff * pi / 180)) * 180 / pi %}{{ [[ (alpha * 200 / 90 -
+        10) | round(0), 0] | max, 100] | min | int }}{% else %}100{% endif %}'
+      stores:
+      - cover.my_evb_pro_io
+      - cover.my_evb_pro_io_2eme_gauche
+      - cover.my_evb_pro_io_4
+      - cover.my_evb_pro_io_3
+  - repeat:
+      for_each: '{{ stores }}'
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ state_attr(repeat.item, ''current_position'') | int(100)
+            < 100 and (state_attr(repeat.item, ''current_tilt_position'') | int(100)
+            - target_tilt | int) | abs >= 5 }}'
+        then:
+        - action: cover.set_cover_tilt_position
+          target:
+            entity_id: '{{ repeat.item }}'
+          data:
+            tilt_position: '{{ target_tilt | int }}'
+  id: 1973f79c-f74c-43b7-af4f-118f5844df53
+- alias: Stairs and entrance lights at sunset
+  description: Turns on the stairs and entrance lights at sunset.
+  mode: single
+  triggers:
+  - trigger: sun
+    event: sunset
+    offset: '0'
+  conditions: []
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id:
+      - light.shelly_plus_1_mini_stairs_light_stairs_light
+      - light.shelly_plus_1_mini_front_door_front_door_light
+  id: 39de9542-cecb-4ad5-9f60-3a182d237358

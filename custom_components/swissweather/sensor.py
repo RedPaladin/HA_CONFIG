@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 from propcache.api import cached_property
 
@@ -15,7 +15,6 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_CUBIC_METER,
     DEGREE,
     MATCH_ALL,
     PERCENTAGE,
@@ -47,7 +46,7 @@ from .const import (
     DOMAIN,
 )
 from .meteo import CurrentWeather, Warning, WarningLevel, WarningType
-from .pollen import CurrentPollen, PollenLevel
+from .pollen import CurrentPollen, PollenLevel, get_pollen_level
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,13 +121,13 @@ async def async_setup_entry(
     deviceInfo = DeviceInfo(entry_type=DeviceEntryType.SERVICE, name=f"MeteoSwiss at {id_combo}", identifiers={(DOMAIN, f"swissweather-{id_combo}")})
     entities: list[SwissWeatherSensor|SwissPollenSensor] = [SwissWeatherSensor(postCode, deviceInfo, sensorEntry, coordinator) for sensorEntry in SENSORS]
 
-    if pollenStationCode is not None:
-        pollenCoordinator = hass.data[DOMAIN][get_pollen_coordinator_key(config_entry)]
+    pollenCoordinator = hass.data[DOMAIN].get(get_pollen_coordinator_key(config_entry))
+    if pollenStationCode and pollenCoordinator is not None:
         entities += [SwissPollenSensor(postCode, pollenStationCode, deviceInfo, sensorEntry, pollenCoordinator) for sensorEntry in POLLEN_SENSORS]
         entities += [SwissPollenLevelSensor(postCode, pollenStationCode, deviceInfo, sensorEntry, pollenCoordinator) for sensorEntry in POLLEN_SENSORS if sensorEntry.device_class is None]
 
     entities.append(SwissWeatherWarningsSensor(postCode, deviceInfo, coordinator))
-    for i in range(0, numberOfWeatherWarnings):
+    for i in range(numberOfWeatherWarnings):
         entities.append(SwissWeatherSingleWarningSensor(postCode, i, deviceInfo, coordinator))
         entities.append(SwissWeatherSingleWarningLevelSensor(postCode, i, deviceInfo, coordinator))
     async_add_entities(entities)
@@ -149,10 +148,12 @@ class SwissWeatherSensor(CoordinatorEntity[SwissWeatherDataCoordinator], SensorE
         self._attr_attribution = "Source: MeteoSwiss"
 
     @property
-    def native_value(self) -> StateType | Decimal:
+    def native_value(self) -> StateType | Decimal: # type: ignore
         if self.coordinator.data is None:
             return None
         currentState = self.coordinator.data[0]
+        if currentState is None:
+            return None
         return self._sensor_entry.data_function(currentState)
 
 def get_warning_enum_to_name(value):
@@ -162,6 +163,8 @@ def get_warning_enum_to_name(value):
 
 def get_warnings_from_coordinator(coordinator_data) -> list[Warning] | None:
     if coordinator_data is None or len(coordinator_data) < 2:
+        return None
+    if coordinator_data[1] is None:
         return None
     return coordinator_data[1].warnings
 
@@ -305,7 +308,7 @@ class SwissWeatherSingleWarningLevelSensor(CoordinatorEntity[SwissWeatherDataCoo
             name = "Most severe weather warning level"
             attr_name = f"Most severe weather warning level at {post_code}"
         else:
-            key = f"warnings.{index}"
+            key = f"warnings.{index}.level"
             name = f"Weather warning level {index + 1}"
             attr_name  = f"Weather warning {index + 1} level at {post_code}"
 
@@ -359,7 +362,7 @@ class SwissPollenSensor(CoordinatorEntity[SwissPollenDataCoordinator], SensorEnt
     def __init__(self, post_code:str, station_code: str, device_info: DeviceInfo, sensor_entry:SwissPollenSensorEntry, coordinator:SwissPollenDataCoordinator) -> None:
         super().__init__(coordinator)
         state_class = SensorStateClass.MEASUREMENT
-        unit = CONCENTRATION_PARTS_PER_CUBIC_METER
+        unit = "p/m³"
         if sensor_entry.device_class is SensorDeviceClass.TIMESTAMP:
             state_class = None
             unit = None
@@ -386,15 +389,12 @@ class SwissPollenSensor(CoordinatorEntity[SwissPollenDataCoordinator], SensorEnt
     def icon(self):
         return "mdi:flower-pollen"
 
-def get_color_for_pollen_level(level: int) -> str:
-    """Returns icon color for the corresponding warning level."""
-    if level is not None:
-        if level <= 10:
-            return "gray"
-        elif level <= 70:
-            return "amber"
-        elif level <= 250:
-            return "red"
+def get_color_for_pollen_level(level: PollenLevel | None) -> str:
+    """Returns icon color for the corresponding pollen level."""
+    if level in (PollenLevel.MEDIUM,):
+        return "amber"
+    if level in (PollenLevel.STRONG, PollenLevel.VERY_STRONG):
+        return "red"
     return "gray"
 
 class SwissPollenLevelSensor(CoordinatorEntity[SwissPollenDataCoordinator], SensorEntity):
@@ -418,18 +418,7 @@ class SwissPollenLevelSensor(CoordinatorEntity[SwissPollenDataCoordinator], Sens
             return None
         currentState = self.coordinator.data
         value = self._sensor_entry.data_function(currentState)
-        if value is not None:
-            if value == 0:
-                return PollenLevel.NONE
-            elif value <= 10:
-                return PollenLevel.LOW
-            elif value <= 70:
-                return PollenLevel.MEDIUM
-            elif value <= 250:
-                return PollenLevel.STRONG
-            else:
-                return PollenLevel.VERY_STRONG
-        return None
+        return get_pollen_level(value, self._sensor_entry.key)
 
     @property
     def extra_state_attributes(self) -> dict[str, any] | None:
@@ -438,8 +427,9 @@ class SwissPollenLevelSensor(CoordinatorEntity[SwissPollenDataCoordinator], Sens
             return None
         currentState = self.coordinator.data
         value = self._sensor_entry.data_function(currentState)
+        level = get_pollen_level(value, self._sensor_entry.key)
         return {
-            'icon_color': get_color_for_pollen_level(value)
+            'icon_color': get_color_for_pollen_level(level)
         }
 
     @cached_property

@@ -1,0 +1,389 @@
+automation:
+  - id: 17e062ee-fb8d-4b12-88e5-92c70feae620
+    alias: NSPanel - Solar/Battery Display
+    description: For each NSPanel, display solar production if > 0W, otherwise display battery level
+    triggers:
+      - trigger: state
+        entity_id: sensor.envoy_482329131221_current_power_production
+      - trigger: state
+        entity_id: sensor.envoy_482329131221_battery
+    actions:
+      - repeat:
+          for_each: '{{ panels }}'
+          sequence:
+            - choose:
+                - conditions:
+                    - condition: numeric_state
+                      entity_id: sensor.envoy_482329131221_current_power_production
+                      above: 0
+                  sequence:
+                    - data:
+                        page: home
+                        id: value04
+                        txt_list:
+                          - >-
+                            {{
+                            '%.3f' | format(states('sensor.envoy_482329131221_current_power_production')
+                            | float(0)) + 'kW' }}
+                      action: esphome.nspanel_{{ repeat.item }}_component_text_list
+                    - choose:
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                95 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE084"
+                                icon_color:
+                                  - 0
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                90 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE08A"
+                                icon_color:
+                                  - 0
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                80 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE089"
+                                icon_color:
+                                  - 50
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                70 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE89D"
+                                icon_color:
+                                  - 100
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                60 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE088"
+                                icon_color:
+                                  - 150
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                50 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE89C"
+                                icon_color:
+                                  - 200
+                                  - 255
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                40 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE087"
+                                icon_color:
+                                  - 255
+                                  - 200
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                30 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE086"
+                                icon_color:
+                                  - 255
+                                  - 150
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                                20 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE085"
+                                icon_color:
+                                  - 255
+                                  - 100
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                        - conditions:
+                            - condition: template
+                              value_template: >-
+                                {{ states('sensor.envoy_482329131221_battery') | float(0) >
+                                5 }}
+                          sequence:
+                            - data:
+                                page: home
+                                id: value04_icon
+                                icon: "\uE89B"
+                                icon_color:
+                                  - 255
+                                  - 50
+                                  - 0
+                                visible: true
+                              action: esphome.nspanel_{{ repeat.item }}_icon
+                      default:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE082"
+                            icon_color:
+                              - 255
+                              - 50
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+              default:
+                - data:
+                    page: home
+                    id: value04
+                    txt_list:
+                      - >-
+                        {{ (states('sensor.envoy_482329131221_battery') | float(0) |
+                        round(0)) | string + '%' }}
+                  action: esphome.nspanel_{{ repeat.item }}_component_text_list
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) > 95
+                            }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE078"
+                            icon_color:
+                              - 0
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            90 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE081"
+                            icon_color:
+                              - 0
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            80 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE080"
+                            icon_color:
+                              - 50
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            70 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07F"
+                            icon_color:
+                              - 100
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            60 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07E"
+                            icon_color:
+                              - 150
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            50 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07D"
+                            icon_color:
+                              - 200
+                              - 255
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            40 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07C"
+                            icon_color:
+                              - 255
+                              - 200
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            30 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07B"
+                            icon_color:
+                              - 255
+                              - 150
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >=
+                            20 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE07A"
+                            icon_color:
+                              - 255
+                              - 100
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ states('sensor.envoy_482329131221_battery') | float(0) >
+                            5 }}
+                      sequence:
+                        - data:
+                            page: home
+                            id: value04_icon
+                            icon: "\uE079"
+                            icon_color:
+                              - 255
+                              - 50
+                              - 0
+                            visible: true
+                          action: esphome.nspanel_{{ repeat.item }}_icon
+                  default:
+                    - data:
+                        page: home
+                        id: value04_icon
+                        icon: "\uE082"
+                        icon_color:
+                          - 255
+                          - 0
+                          - 0
+                        visible: true
+                      action: esphome.nspanel_{{ repeat.item }}_icon
+    mode: single
+    variables:
+      panels:
+        - livingroom
+        - tv_room
+        - guest_room
+        - kids_room
+        - parents_room

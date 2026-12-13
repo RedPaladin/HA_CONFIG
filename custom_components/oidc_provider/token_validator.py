@@ -2,15 +2,20 @@
 
 import ipaddress
 import logging
+import re
 from typing import Any
 
 import jwt
 from aiohttp import web
-from cryptography.hazmat.primitives import serialization
 from homeassistant.core import HomeAssistant
+
+from .const import ACCESS_TOKEN_TYPE, TOKEN_USE_ACCESS
 
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "oidc_provider"
+
+# RFC 9068 §4 accepts the media type with or without its application/ prefix
+_ACCESS_TOKEN_TYPES = {ACCESS_TOKEN_TYPE, f"application/{ACCESS_TOKEN_TYPE}"}
 
 
 def _describe_token(token: str) -> str:
@@ -36,6 +41,28 @@ def _describe_token(token: str) -> str:
     return " ".join(parts)
 
 
+# A host as a request may name it: a name or an address, with or without a port.
+# A name may hold underscores, as container names do, and end in a dot. Anything
+# else in a host header, such as a path, is not a host.
+_HOST_PATTERN = re.compile(
+    r"(?:[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_])?\.?|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?"
+)
+_HOST_HEADERS = ("X-Forwarded-Host", "Host")
+
+
+def _named_host(request: web.Request) -> str | None:
+    """Return the host the request names, from X-Forwarded-Host or else Host.
+
+    A header that holds anything but a host is passed over, so a client cannot
+    put a path or another URL into the issuer and the addresses built from it.
+    """
+    for header in _HOST_HEADERS:
+        host = request.headers.get(header)
+        if isinstance(host, str) and _HOST_PATTERN.fullmatch(host):
+            return host
+    return None
+
+
 def _is_ip_host(host: str) -> bool:
     """Return True when host (optionally host:port) is a bare IP address."""
     bare = host.rsplit(":", 1)[0] if ":" in host and not host.endswith("]") else host
@@ -53,7 +80,9 @@ def get_issuer_from_request(request: web.Request) -> str:
     Resolution order: a domain host from X-Forwarded-Host or Host wins
     (for reverse proxy setups). When the host is missing or a bare IP
     address, Home Assistant's configured external URL is preferred,
-    followed by the IP host and finally the raw request origin.
+    followed by the IP host. A header that holds anything but a host is
+    passed over, and the request's own origin stands in only when no host
+    header was sent.
 
     Args:
         request: The aiohttp web request
@@ -66,8 +95,11 @@ def get_issuer_from_request(request: web.Request) -> str:
     # and X-Forwarded-Proto without setting X-Forwarded-Host, so fall back to the
     # Host header. The protocol comes from X-Forwarded-Proto when the proxy
     # terminates TLS, otherwise from the request scheme.
-    host = request.headers.get("X-Forwarded-Host") or request.headers.get("Host")
-    proto = request.headers.get("X-Forwarded-Proto") or request.url.scheme
+    host = _named_host(request)
+    proto = request.headers.get("X-Forwarded-Proto")
+    proto = proto.lower() if isinstance(proto, str) else None
+    if proto not in ("http", "https"):
+        proto = request.url.scheme
 
     if host and not _is_ip_host(host):
         return f"{proto}://{host}"
@@ -83,6 +115,14 @@ def get_issuer_from_request(request: web.Request) -> str:
 
     if host:
         return f"{proto}://{host}"
+
+    # No header names a host. The request's own origin is built from the Host
+    # header as it was sent, so it stands in only when no host header came at
+    # all; one that holds something else never reaches the issuer.
+    if any(
+        isinstance(sent := request.headers.get(header), str) and sent for header in _HOST_HEADERS
+    ):
+        return _get_ha_internal_url(request) or f"{proto}://localhost"
 
     return str(request.url.origin())
 
@@ -104,6 +144,68 @@ def _get_ha_external_url(request: web.Request) -> str | None:
         return None
 
 
+def _get_ha_internal_url(request: web.Request) -> str | None:
+    """Try to get the URL Home Assistant is configured to be reached at inside the network."""
+    try:
+        hass = request.app.get("hass")
+        if not isinstance(hass, HomeAssistant):
+            return None
+
+        from homeassistant.helpers.network import get_url
+
+        return get_url(hass, allow_external=False, allow_cloud=False).rstrip("/")
+    except Exception:
+        return None
+
+
+def _is_access_token(header: dict[str, Any], payload: dict[str, Any]) -> bool:
+    """Return whether a verified token's header and claims make it an access token.
+
+    An access token carries the RFC 9068 typ at+jwt. A token without that typ
+    counts as one only when its token_use claim says it is an access token, so
+    an ID token is never accepted in place of an access token.
+    """
+    token_use = payload.get("token_use")
+    typ = header.get("typ")
+    if isinstance(typ, str) and typ.lower() in _ACCESS_TOKEN_TYPES:
+        return token_use in (None, TOKEN_USE_ACCESS)
+    return token_use == TOKEN_USE_ACCESS
+
+
+def decode_access_token(
+    domain_data: dict[str, Any], token: str, expected_issuer: str
+) -> dict[str, Any]:
+    """Verify an access token signed by this provider and return its claims.
+
+    Checks the signature, expiry and issuer, and that the token is an access
+    token rather than an ID token. The audience is left to the caller.
+
+    The signature is checked with the published key named by the token's kid
+    header, or with the current signing key when the token has no kid.
+
+    Raises:
+        jwt.InvalidTokenError: The token fails one of those checks.
+    """
+    kid = jwt.get_unverified_header(token).get("kid")
+    if kid is None:
+        public_key = domain_data["jwt_public_key"]
+    else:
+        public_key = domain_data.get("jwt_verification_keys", {}).get(kid)
+        if public_key is None:
+            raise jwt.InvalidTokenError("Signed with a key that is not published")
+
+    decoded = jwt.decode_complete(
+        token,
+        public_key,
+        algorithms=["RS256"],
+        issuer=expected_issuer,
+        options={"verify_aud": False},
+    )
+    if not _is_access_token(decoded["header"], decoded["payload"]):
+        raise jwt.InvalidTokenError("Not an access token")
+    return decoded["payload"]
+
+
 def validate_access_token(
     hass: HomeAssistant,
     token: str,
@@ -113,15 +215,16 @@ def validate_access_token(
     """
     Validate an OAuth access token issued by this OIDC provider.
 
+    An ID token is refused even though this provider signed it.
+
     Args:
         hass: Home Assistant instance
         token: The access token to validate
         expected_issuer: Expected issuer URL
         expected_audience: The resource this token must be bound to (RFC 8707).
-            When provided, the token is accepted if its aud contains this value.
-            Tokens whose aud is a registered client_id are also accepted, so
-            tokens issued before resource binding (or by clients that don't send
-            a resource indicator) keep working.
+            When provided, the token is accepted only if its aud contains this
+            value; a token bound to a client_id or another resource is rejected.
+            When omitted, any registered client_id is accepted as the audience.
 
     Returns:
         Token payload if valid, None otherwise
@@ -131,16 +234,9 @@ def validate_access_token(
             _LOGGER.error("OIDC provider not loaded")
             return None
 
-        public_key = hass.data[DOMAIN].get("jwt_public_key")
-        if not public_key:
+        if not hass.data[DOMAIN].get("jwt_public_key"):
             _LOGGER.error("JWT public key not found")
             return None
-
-        # Convert public key to PEM format for JWT library
-        public_key_pem = public_key.public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
 
         # The issuer signed into tokens always has the /oidc suffix (RFC 8414).
         # External callers (e.g. hass-mcp-server) typically pass the base URL
@@ -149,16 +245,7 @@ def validate_access_token(
         if not expected_issuer.rstrip("/").endswith("/oidc"):
             expected_issuer = expected_issuer.rstrip("/") + "/oidc"
 
-        # Verify and decode the token with issuer verification
-        payload = jwt.decode(
-            token,
-            public_key_pem,
-            algorithms=["RS256"],
-            issuer=expected_issuer,
-            options={
-                "verify_aud": False,  # We verify manually below
-            },
-        )
+        payload = decode_access_token(hass.data[DOMAIN], token, expected_issuer)
 
         # Verify the audience claim exists.
         aud = payload.get("aud")
@@ -168,10 +255,15 @@ def validate_access_token(
 
         audiences = aud if isinstance(aud, list) else [aud]
 
-        # Accept the token when its audience is bound to the expected resource
-        # (RFC 8707) or, for backward compatibility, to a registered client_id.
-        if expected_audience is not None and expected_audience in audiences:
-            return payload
+        # A resource server that names itself only accepts tokens bound to it
+        # (RFC 8707). A client_id audience is not a substitute: any registered
+        # client can obtain one, so accepting it would let a token minted for
+        # one client pass at every resource server.
+        if expected_audience is not None:
+            if expected_audience in audiences:
+                return payload
+            _LOGGER.warning("Token audience %s is not bound to resource %s", aud, expected_audience)
+            return None
 
         clients = hass.data[DOMAIN].get("clients", {})
         if any(audience in clients for audience in audiences):

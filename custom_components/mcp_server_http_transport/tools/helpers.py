@@ -1,6 +1,5 @@
 """Helper entity CRUD tools (input_boolean, input_text, counter, timer, etc.)."""
 
-import json
 import logging
 from typing import Any
 
@@ -12,9 +11,12 @@ from . import (
     ANNOTATION_IDEMPOTENT,
     ANNOTATION_NON_IDEMPOTENT,
     ANNOTATION_READ_ONLY,
-    _HAJSONEncoder,
+    dumps,
+    error_result,
     register_tool,
 )
+from .categories import CATEGORY_PROPERTY, async_category_suffix
+from .icons import ICON_PROPERTY, async_icon_suffix
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,17 +103,10 @@ async def list_helpers(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
     domain_filter = arguments.get("domain")
 
     if domain_filter and domain_filter not in HELPER_DOMAINS:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": (
-                        f"Unknown helper domain '{domain_filter}'. "
-                        f"Supported: {', '.join(sorted(HELPER_DOMAINS))}"
-                    ),
-                }
-            ]
-        }
+        return error_result(
+            f"Unknown helper domain '{domain_filter}'. "
+            f"Supported: {', '.join(sorted(HELPER_DOMAINS))}"
+        )
 
     domains = {domain_filter} if domain_filter else HELPER_DOMAINS
     registry = er.async_get(hass)
@@ -133,9 +128,7 @@ async def list_helpers(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
                 }
             )
 
-    return {
-        "content": [{"type": "text", "text": json.dumps(helpers, indent=2, cls=_HAJSONEncoder)}]
-    }
+    return {"content": [{"type": "text", "text": dumps(helpers)}]}
 
 
 @register_tool(
@@ -167,11 +160,9 @@ async def get_helper_config(hass: HomeAssistant, arguments: dict[str, Any]) -> d
                 f"Helper '{arguments['entity_id']}' not found in storage "
                 "(it may be YAML-configured)"
             )
-        return {
-            "content": [{"type": "text", "text": json.dumps(item, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(item)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error getting helper config: {str(e)}"}]}
+        return error_result(f"Error getting helper config: {str(e)}")
 
 
 @register_tool(
@@ -179,7 +170,9 @@ async def get_helper_config(hass: HomeAssistant, arguments: dict[str, Any]) -> d
     description=(
         "Create a new helper entity in Home Assistant. "
         "Supported domains: input_boolean, input_number, input_text, input_select, "
-        "input_datetime, input_button, counter, timer, schedule"
+        "input_datetime, input_button, counter, timer, schedule. Helpers that are set up "
+        "as integrations, such as template, group, utility_meter, derivative and "
+        "min_max, are created with start_config_flow and edited with start_options_flow"
     ),
     input_schema={
         "type": "object",
@@ -197,6 +190,8 @@ async def get_helper_config(hass: HomeAssistant, arguments: dict[str, Any]) -> d
                     "Optional for most types: icon, initial, restore"
                 ),
             },
+            "category": CATEGORY_PROPERTY,
+            "icon": ICON_PROPERTY,
         },
         "required": ["domain", "config"],
     },
@@ -208,31 +203,25 @@ async def create_helper(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
     config = arguments["config"]
 
     if domain not in HELPER_DOMAINS:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": (
-                        f"Unknown helper domain '{domain}'. "
-                        f"Supported: {', '.join(sorted(HELPER_DOMAINS))}"
-                    ),
-                }
-            ]
-        }
+        return error_result(
+            f"Unknown helper domain '{domain}'. " f"Supported: {', '.join(sorted(HELPER_DOMAINS))}"
+        )
 
     try:
         collection = _get_collection(hass, domain)
         item = await collection.async_create_item(config)
+        suffix = await async_category_suffix(hass, arguments, domain, domain, item["id"])
+        suffix += await async_icon_suffix(hass, arguments, domain, domain, item["id"])
         return {
             "content": [
                 {
                     "type": "text",
-                    "text": f"Successfully created {domain} helper with id: {item['id']}",
+                    "text": f"Successfully created {domain} helper with id: {item['id']}{suffix}",
                 }
             ]
         }
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error creating helper: {str(e)}"}]}
+        return error_result(f"Error creating helper: {str(e)}")
 
 
 @register_tool(
@@ -251,6 +240,7 @@ async def create_helper(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
                     "Updated helper configuration. Include all fields, not just changed ones"
                 ),
             },
+            "icon": ICON_PROPERTY,
         },
         "required": ["entity_id", "config"],
     },
@@ -262,9 +252,10 @@ async def update_helper(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
         domain, item_id = await _entity_id_to_item_id(hass, arguments["entity_id"])
         collection = _get_collection(hass, domain)
         await collection.async_update_item(item_id, arguments["config"])
-        return {"content": [{"type": "text", "text": "Successfully updated helper"}]}
+        suffix = await async_icon_suffix(hass, arguments, domain, domain, item_id)
+        return {"content": [{"type": "text", "text": f"Successfully updated helper{suffix}"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error updating helper: {str(e)}"}]}
+        return error_result(f"Error updating helper: {str(e)}")
 
 
 @register_tool(
@@ -290,4 +281,4 @@ async def delete_helper(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
         await collection.async_delete_item(item_id)
         return {"content": [{"type": "text", "text": "Successfully deleted helper"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error deleting helper: {str(e)}"}]}
+        return error_result(f"Error deleting helper: {str(e)}")

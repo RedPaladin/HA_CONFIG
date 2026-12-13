@@ -1,0 +1,68 @@
+# Ventilation WC pilotée par l'humidité (douche)
+#
+# - sensor.wc_humidity_baseline : humidité de référence des WC
+#   (moyenne pondérée dans le temps sur 3 h)
+# - automation "WC fan - humidity (shower)" : force la ventilation quand
+#   l'humidité dépasse la référence de 8 %, arrêt sous référence +3 %
+#   pendant 2 min, ou après 45 min max.
+#   Le firmware ESPHome ignore force_fan entre 21h et 7h (quiet period).
+
+sensor:
+  - platform: statistics
+    name: "WC humidity baseline"
+    unique_id: wc_humidity_baseline
+    entity_id: sensor.thermometer_wc_humidity
+    state_characteristic: average_step
+    max_age:
+      hours: 3
+    sampling_size: 500
+    precision: 1
+
+automation:
+  - id: 'wc_fan_humidity_shower'
+    alias: WC fan - humidity (shower)
+    description: >-
+      Force la ventilation WC quand l'humidité dépasse la référence
+      (sensor.wc_humidity_baseline) de 8 %. Arrêt sous référence +3 % pendant
+      2 min, ou après 45 min max. Le firmware ignore force_fan entre 21h et 7h.
+    triggers:
+      - trigger: template
+        id: humid
+        value_template: >
+          {{ states('sensor.thermometer_wc_humidity') | float(0)
+             > states('sensor.wc_humidity_baseline') | float(100) + 8 }}
+      - trigger: template
+        id: dry
+        value_template: >
+          {{ states('sensor.thermometer_wc_humidity') | float(100)
+             < states('sensor.wc_humidity_baseline') | float(0) + 3 }}
+        for: "00:02:00"
+      - trigger: state
+        id: timeout
+        entity_id: switch.shelly_plus_1_mini_spare_1_force_fan
+        to: "on"
+        for: "00:45:00"
+    conditions: []
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: humid
+              - condition: time
+                after: "07:00:00"
+                before: "21:00:00"
+            sequence:
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.shelly_plus_1_mini_spare_1_force_fan
+          - conditions:
+              - condition: trigger
+                id: [dry, timeout]
+              - condition: state
+                entity_id: switch.shelly_plus_1_mini_spare_1_force_fan
+                state: "on"
+            sequence:
+              - action: switch.turn_off
+                target:
+                  entity_id: switch.shelly_plus_1_mini_spare_1_force_fan
+    mode: restart

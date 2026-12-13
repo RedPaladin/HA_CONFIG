@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 
-from homeassistant.components.weather import Forecast, WeatherEntity
+from homeassistant.components.weather import Forecast, SingleCoordinatorWeatherEntity
 from homeassistant.components.weather.const import WeatherEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -12,11 +12,10 @@ from homeassistant.const import (
     UnitOfSpeed,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import SwissWeatherDataCoordinator, get_weather_coordinator_key
 from .const import CONF_POST_CODE, CONF_STATION_CODE, DOMAIN
@@ -41,7 +40,7 @@ async def async_setup_entry(
         ]
     )
 
-class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity):
+class SwissWeather(SingleCoordinatorWeatherEntity[SwissWeatherDataCoordinator]):
 
     @staticmethod
     def value_or_none(value: FloatValue | None) -> float | None:
@@ -95,7 +94,9 @@ class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity
     def native_temperature(self) -> float | None:
         state = self._current_state
         if state is not None:
-            return self.value_or_none(state.airTemperature)
+            temperature = self.value_or_none(state.airTemperature)
+            if temperature is not None:
+                return temperature
         forecast = self._current_forecast
         if forecast is not None and forecast.current is not None:
             return self.value_or_none(forecast.current.currentTemperature)
@@ -116,6 +117,12 @@ class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity
         return None
 
     @property
+    def native_wind_gust_speed(self) -> float | None:
+        if self._current_state is not None:
+            return self.value_or_none(self._current_state.gustPeak1s)
+        return None
+
+    @property
     def native_wind_speed_unit(self) -> str | None:
         return UnitOfSpeed.KILOMETERS_PER_HOUR
 
@@ -123,6 +130,12 @@ class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity
     def humidity(self) -> float | None:
         if self._current_state is not None:
             return self.value_or_none(self._current_state.relativeHumidity)
+        return None
+
+    @property
+    def native_dew_point(self) -> float | None:
+        if self._current_state is not None:
+            return self.value_or_none(self._current_state.dewPoint)
         return None
 
     @property
@@ -145,7 +158,8 @@ class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity
     def supported_features(self) -> int | None:
         return WeatherEntityFeature.FORECAST_HOURLY | WeatherEntityFeature.FORECAST_DAILY
 
-    async def async_forecast_daily(self) -> list[Forecast] | None:
+    @callback
+    def _async_forecast_daily(self) -> list[Forecast] | None:
         _LOGGER.debug("Retrieving daily forecast.")
         if self._current_forecast is None:
             _LOGGER.info("No daily forecast available.")
@@ -155,7 +169,8 @@ class SwissWeather(CoordinatorEntity[SwissWeatherDataCoordinator], WeatherEntity
             return None
         return [self.meteo_forecast_to_forecast(entry, False) for entry in forecast_data]
 
-    async def async_forecast_hourly(self) -> list[Forecast] | None:
+    @callback
+    def _async_forecast_hourly(self) -> list[Forecast] | None:
         _LOGGER.debug("Retrieving hourly forecast.")
         if self._current_forecast is None or self._current_forecast.hourlyForecast is None:
             _LOGGER.info("No hourly forecast available.")

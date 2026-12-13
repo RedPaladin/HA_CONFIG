@@ -1,18 +1,20 @@
 """KNX bus tools — read Home Assistant's KNX group-monitor telegram history."""
 
-import json
 import logging
 import re
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from . import (
     ANNOTATION_DESTRUCTIVE,
     ANNOTATION_IDEMPOTENT,
     ANNOTATION_NON_IDEMPOTENT,
     ANNOTATION_READ_ONLY,
-    _HAJSONEncoder,
+    dumps,
+    error_result,
     register_tool,
 )
 
@@ -26,6 +28,62 @@ try:
 except Exception:  # pragma: no cover - KNX integration not available
     KNX_MODULE_KEY = None
 
+# The telegram-history window, read off the KNX config entry. These constants
+# exist only where telegram history is DB-backed, so they import apart from
+# KNX_MODULE_KEY: sharing its try block would leave every KNX tool in this
+# module reporting KNX as not set up on installs that predate the store.
+try:
+    from homeassistant.components.knx.const import (
+        CONF_KNX_TELEGRAM_DB_LOAD_HOURS,
+        KNX_TELEGRAM_LOAD_HOURS_DEFAULT,
+    )
+except Exception:  # pragma: no cover - Home Assistant without the telegram store
+    CONF_KNX_TELEGRAM_DB_LOAD_HOURS = None
+    KNX_TELEGRAM_LOAD_HOURS_DEFAULT = 24
+
+# knx-telegram-store ships as a requirement of the KNX integration, so this
+# import succeeds exactly on installs whose telegram history is DB-backed, and
+# TelegramQuery being None marks one that still keeps history in memory. Both
+# names bind together, so the placeholder exception is never the one the store
+# branch in _load_recent_telegrams() catches.
+try:
+    from knx_telegram_store import KnxTelegramStoreException, TelegramQuery
+except Exception:  # pragma: no cover - Home Assistant without the telegram store
+    KnxTelegramStoreException = Exception
+    TelegramQuery = None
+
+
+# The KNX websocket commands validate entity data before handing it to the
+# config store, and the store relies on that: it reads typed fields off the
+# validated config (e.g. ``data.entity``) rather than raw dict keys. Passing the
+# raw tool input fails with "'dict' object has no attribute 'entity'" - and on
+# update only after HA has already removed the entity, leaving it unavailable
+# until the KNX integration is reloaded. So the write tools validate exactly
+# like ``knx/create_entity`` / ``knx/update_entity`` do.
+try:
+    from homeassistant.components.knx.storage.entity_store_validation import (
+        EntityStoreValidationException,
+        validate_entity_data,
+    )
+except Exception:  # pragma: no cover - KNX integration not available
+    EntityStoreValidationException = None
+    validate_entity_data = None
+
+
+def _validate_knx_entity(payload: dict[str, Any]) -> tuple[dict[str, Any] | None, dict | None]:
+    """Validate a KNX UI entity payload the way HA's websocket commands do.
+
+    Returns ``(validated, None)`` on success or ``(None, error_result)`` with the
+    validation errors as tool output, so nothing is removed or written on bad input.
+    """
+    if validate_entity_data is None:
+        return None, error_result("KNX entity validation is not available in this Home Assistant.")
+    try:
+        return validate_entity_data(payload), None
+    except EntityStoreValidationException as exc:
+        error = {"validation_failed": True, **dict(exc.validation_error)}
+        return None, error_result(dumps(error))
+
 
 def _get_knx_module(hass: HomeAssistant):
     """Return the KNX runtime module from hass.data, or None if KNX isn't set up."""
@@ -37,6 +95,47 @@ def _get_knx_module(hass: HomeAssistant):
 def _destination(telegram: dict[str, Any]) -> str:
     """Group address of a telegram, tolerating key naming differences."""
     return str(telegram.get("destination") or telegram.get("destination_address") or "")
+
+
+async def _load_recent_telegrams(knx) -> list[dict[str, Any]]:
+    """Return recent telegrams as dicts, oldest first.
+
+    Reads the DB-backed telegram store, the same backend HA's own
+    `knx/group_monitor_info` websocket command queries. Where telegram history
+    is still held in memory it is read off `knx.telegrams.recent_telegrams`
+    instead.
+
+    Raises ValueError naming the cause when the history cannot be read.
+    """
+    if TelegramQuery is None:
+        try:
+            return [dict(t) for t in knx.telegrams.recent_telegrams]
+        except AttributeError:
+            raise ValueError(
+                "KNX telegram history is unavailable on this Home Assistant version."
+            ) from None
+
+    if getattr(knx.telegrams, "store", None) is None:
+        raise ValueError(
+            "KNX telegram storage is not initialized. Check Home Assistant's logs and "
+            "repairs for the initialization error."
+        )
+
+    load_hours = knx.entry.options.get(
+        CONF_KNX_TELEGRAM_DB_LOAD_HOURS, KNX_TELEGRAM_LOAD_HOURS_DEFAULT
+    )
+    query = TelegramQuery(
+        start_time=dt_util.now() - timedelta(hours=load_hours),
+        order_descending=True,
+    )
+    try:
+        result = await knx.telegrams.store.query(query, flush_first=True)
+    except KnxTelegramStoreException as err:
+        raise ValueError(f"KNX telegram database error: {err}") from err
+
+    # Descending order keeps the newest telegrams when a query reaches the
+    # store's row cap; everything downstream of here reads oldest first.
+    return [knx.telegrams.model_to_dict(t) for t in reversed(result.telegrams)]
 
 
 @register_tool(
@@ -80,26 +179,12 @@ async def knx_recent_telegrams(hass: HomeAssistant, arguments: dict[str, Any]) -
     """Return filtered recent KNX telegrams from the group-monitor buffer."""
     knx = _get_knx_module(hass)
     if knx is None:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": "KNX integration is not set up on this Home Assistant instance.",
-                }
-            ]
-        }
+        return error_result("KNX integration is not set up on this Home Assistant instance.")
 
     try:
-        telegrams = [dict(t) for t in knx.telegrams.recent_telegrams]
-    except AttributeError:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": "KNX telegram history is unavailable on this Home Assistant version.",
-                }
-            ]
-        }
+        telegrams = await _load_recent_telegrams(knx)
+    except ValueError as err:
+        return error_result(str(err))
 
     try:
         ga_re = re.compile(arguments["filter_ga"]) if arguments.get("filter_ga") else None
@@ -109,7 +194,7 @@ async def knx_recent_telegrams(hass: HomeAssistant, arguments: dict[str, Any]) -
             else None
         )
     except re.error as err:
-        return {"content": [{"type": "text", "text": f"Invalid regex: {err}"}]}
+        return error_result(f"Invalid regex: {err}")
 
     matched = [
         t
@@ -133,11 +218,11 @@ async def knx_recent_telegrams(hass: HomeAssistant, arguments: dict[str, Any]) -
         "returned": len(returned),
         "telegrams": returned,
     }
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 def _not_setup() -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": "KNX integration is not set up."}]}
+    return error_result("KNX integration is not set up.")
 
 
 def _supported_platforms_ui():
@@ -187,7 +272,7 @@ async def knx_get_base_data(hass: HomeAssistant, arguments: dict[str, Any]) -> d
         "project_info": project_info,
         "supported_platforms": _supported_platforms_ui(),
     }
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 @register_tool(
@@ -223,18 +308,11 @@ async def knx_get_entities(hass: HomeAssistant, arguments: dict[str, Any]) -> di
     try:
         mapping = dict(knx.group_address_entities)
     except AttributeError:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": "KNX group-address/entity mapping unavailable on this HA version.",
-                }
-            ]
-        }
+        return error_result("KNX group-address/entity mapping unavailable on this HA version.")
     try:
         ga_re = re.compile(arguments["filter_ga"]) if arguments.get("filter_ga") else None
     except re.error as err:
-        return {"content": [{"type": "text", "text": f"Invalid regex: {err}"}]}
+        return error_result(f"Invalid regex: {err}")
 
     rows = []
     for ga, identifiers in mapping.items():
@@ -247,7 +325,7 @@ async def knx_get_entities(hass: HomeAssistant, arguments: dict[str, Any]) -> di
     _lim = arguments.get("limit")
     limit = max(1, int(_lim) if _lim is not None else 200)
     result = {"count": len(rows), "entities_by_group": rows[:limit]}
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 # --- Write tools (experimental): mutate HA's KNX UI config via config_store ---
@@ -287,13 +365,16 @@ async def knx_create_entity(hass: HomeAssistant, arguments: dict[str, Any]) -> d
     platform = arguments.get("platform")
     data = arguments.get("data")
     if not platform or data is None:
-        return {"content": [{"type": "text", "text": "Both 'platform' and 'data' are required."}]}
+        return error_result("Both 'platform' and 'data' are required.")
+    validated, error = _validate_knx_entity({"platform": platform, "data": data})
+    if error is not None:
+        return error
     try:
-        entity_id = await knx.config_store.create_entity(platform, data)
+        entity_id = await knx.config_store.create_entity(validated["platform"], validated["data"])
     except Exception as err:  # noqa: BLE001
-        return {"content": [{"type": "text", "text": f"create_entity failed: {err}"}]}
+        return error_result(f"create_entity failed: {err}")
     result = {"created": True, "entity_id": entity_id, "platform": platform}
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 @register_tool(
@@ -323,17 +404,20 @@ async def knx_update_entity(hass: HomeAssistant, arguments: dict[str, Any]) -> d
     platform = arguments.get("platform")
     data = arguments.get("data")
     if not entity_id or not platform or data is None:
-        return {
-            "content": [
-                {"type": "text", "text": "'entity_id', 'platform' and 'data' are required."}
-            ]
-        }
+        return error_result("'entity_id', 'platform' and 'data' are required.")
+    validated, error = _validate_knx_entity(
+        {"platform": platform, "entity_id": entity_id, "data": data}
+    )
+    if error is not None:
+        return error
     try:
-        await knx.config_store.update_entity(platform, entity_id, data)
+        await knx.config_store.update_entity(
+            validated["platform"], validated["entity_id"], validated["data"]
+        )
     except Exception as err:  # noqa: BLE001
-        return {"content": [{"type": "text", "text": f"update_entity failed: {err}"}]}
+        return error_result(f"update_entity failed: {err}")
     result = {"updated": True, "entity_id": entity_id, "platform": platform}
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 @register_tool(
@@ -356,10 +440,10 @@ async def knx_delete_entity(hass: HomeAssistant, arguments: dict[str, Any]) -> d
         return _not_setup()
     entity_id = arguments.get("entity_id")
     if not entity_id:
-        return {"content": [{"type": "text", "text": "'entity_id' is required."}]}
+        return error_result("'entity_id' is required.")
     try:
         await knx.config_store.delete_entity(entity_id)
     except Exception as err:  # noqa: BLE001
-        return {"content": [{"type": "text", "text": f"delete_entity failed: {err}"}]}
+        return error_result(f"delete_entity failed: {err}")
     result = {"deleted": True, "entity_id": entity_id}
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}

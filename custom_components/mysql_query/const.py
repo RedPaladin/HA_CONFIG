@@ -24,6 +24,7 @@ CONF_MYSQL_USERNAME: Final = "mysql_username"
 CONF_MYSQL_PASSWORD: Final = "mysql_password"
 CONF_MYSQL_DB: Final = "mysql_db"
 CONF_MYSQL_TIMEOUT: Final = "mysql_timeout"
+CONF_QUERY_TIMEOUT: Final = "mysql_query_timeout"
 CONF_MYSQL_CHARSET: Final = "mysql_charset"
 CONF_MYSQL_COLLATION: Final = "mysql_collation"
 CONF_AUTOCOMMIT: Final = "mysql_autocommit"
@@ -31,9 +32,31 @@ CONF_ROW_LIMIT: Final = "mysql_row_limit"
 CONF_USE_TLS: Final = "mysql_use_tls"
 CONF_READONLY_CONNECTION: Final = "mysql_readonly"
 
+# The version of the config entries this release writes. Version 2 moved the
+# settings that only decide how queries behave from the entry data to its options.
+ENTRY_VERSION: Final = 2
+
+# Minor versions only correct stored values, so every release of the same
+# version can still read them. Minor version 2 replaced a row limit below 1.
+ENTRY_MINOR_VERSION: Final = 2
+
+# The settings that only decide how queries behave. They live in the options of
+# a config entry; everything else about a connection lives in its data.
+OPTION_KEYS: Final = (
+    CONF_QUERY_TIMEOUT,
+    CONF_ROW_LIMIT,
+    CONF_AUTOCOMMIT,
+    CONF_READONLY_CONNECTION,
+)
+
 # Defaults
 DEFAULT_MYSQL_PORT: Final = 3306
 DEFAULT_MYSQL_TIMEOUT: Final = 10
+# Bounds a whole service call: borrowing a pooled connection, reconnecting it
+# if needed, and running the statement. Without this only the wait for a free
+# connection was bounded, so a statement that stopped getting answers after
+# that could hold its connection forever and eventually exhaust the pool.
+DEFAULT_QUERY_TIMEOUT: Final = 30
 DEFAULT_MYSQL_AUTOCOMMIT: Final = True
 DEFAULT_ROW_LIMIT: Final = 1000
 

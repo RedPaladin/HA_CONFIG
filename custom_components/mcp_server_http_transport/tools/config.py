@@ -1,19 +1,24 @@
 """Automation, scene, and script CRUD and read tools."""
 
-import json
+import hashlib
 import logging
+import os
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.json import json_dumps_sorted
 
 from . import (
     ANNOTATION_DESTRUCTIVE,
     ANNOTATION_IDEMPOTENT,
     ANNOTATION_NON_IDEMPOTENT,
     ANNOTATION_READ_ONLY,
-    _HAJSONEncoder,
+    dumps,
+    error_result,
     register_tool,
 )
+from .categories import CATEGORY_PROPERTY, async_category_suffix
+from .icons import ICON_PROPERTY, async_icon_suffix
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +37,9 @@ _LOGGER = logging.getLogger(__name__)
                 "description": (
                     "Automation configuration (alias, trigger, action, condition, mode, etc.)"
                 ),
-            }
+            },
+            "category": CATEGORY_PROPERTY,
+            "icon": ICON_PROPERTY,
         },
         "required": ["config"],
     },
@@ -46,50 +53,173 @@ async def create_automation(hass: HomeAssistant, arguments: dict[str, Any]) -> d
         entry_id = await create_list_entry(
             hass, "automations.yaml", arguments["config"], "automation"
         )
+        suffix = await async_category_suffix(hass, arguments, "automation", "automation", entry_id)
+        suffix += await async_icon_suffix(hass, arguments, "automation", "automation", entry_id)
         return {
             "content": [
-                {"type": "text", "text": f"Successfully created automation with id: {entry_id}"}
+                {
+                    "type": "text",
+                    "text": f"Successfully created automation with id: {entry_id}{suffix}",
+                }
             ]
         }
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error creating automation: {str(e)}"}]}
+        return error_result(f"Error creating automation: {str(e)}")
+
+
+def _automation_config_hash(config: dict[str, Any]) -> str:
+    """Compute a stable original-config fingerprint for preview/apply concurrency."""
+    return hashlib.sha256(json_dumps_sorted(config).encode("utf-8")).hexdigest()
 
 
 @register_tool(
     name="update_automation",
-    description="Update an existing automation in Home Assistant",
+    description=(
+        "Update an automation. By default save and reload as before, without a full "
+        "configuration check. dry_run=true previews changes and returns an expected_hash. "
+        "Pass expected_hash to reject a stale preview. reload=false skips the reload. "
+        "validate=true opts into a full Home Assistant config check with rollback of "
+        "automations.yaml on failure."
+    ),
     input_schema={
         "type": "object",
         "properties": {
             "automation_id": {
                 "type": "string",
-                "description": "The automation ID to update",
+                "description": "The existing automation ID",
             },
             "config": {
                 "type": "object",
-                "description": "Updated automation config"
-                " (alias, trigger, action, condition, mode, etc.)",
+                "description": "Complete replacement automation configuration",
             },
+            "dry_run": {
+                "type": "boolean",
+                "description": "Preview changed top-level keys without writing (default false)",
+            },
+            "reload": {
+                "type": "boolean",
+                "description": "Reload automations after updating (default true)",
+            },
+            "validate": {
+                "type": "boolean",
+                "description": (
+                    "Opt into full HA configuration validation and rollback on failure "
+                    "(default false; may be slow on large installations)"
+                ),
+            },
+            "expected_hash": {
+                "type": "string",
+                "description": "Optional original hash returned by a dry_run preview",
+            },
+            "icon": ICON_PROPERTY,
         },
         "required": ["automation_id", "config"],
     },
     annotations=ANNOTATION_IDEMPOTENT,
 )
 async def update_automation(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Update an existing automation."""
-    from ..config_manager import update_list_entry
+    """Update an existing automation, optionally previewing or validating first."""
+    from ..config_manager import read_list_entry, update_list_entry
+    from .config_files import _run_config_check
 
+    def result(message: str) -> dict[str, Any]:
+        return {"content": [{"type": "text", "text": message}]}
+
+    automation_id = arguments["automation_id"]
+    submitted = arguments["config"]
+    if not isinstance(automation_id, str) or not automation_id:
+        return error_result("Error updating automation: automation_id must be a non-empty string")
+    if not isinstance(submitted, dict) or not submitted:
+        return error_result("Error updating automation: config must be a non-empty object")
+    if "id" in submitted and str(submitted["id"]) != automation_id:
+        return error_result("Error updating automation: config ID differs from automation_id")
+
+    dry_run = arguments.get("dry_run", False)
+    reload = arguments.get("reload", True)
+    validate = arguments.get("validate", False)
+    expected_hash = arguments.get("expected_hash")
+    if not all(isinstance(flag, bool) for flag in (dry_run, reload, validate)):
+        return error_result(
+            "Error updating automation: dry_run, reload and validate must be booleans"
+        )
+    if expected_hash is not None and not isinstance(expected_hash, str):
+        return error_result("Error updating automation: expected_hash must be a string")
+
+    new_config = {**submitted, "id": automation_id}
     try:
-        await update_list_entry(
+        # The default call is one read-modify-write. Any option needs the current
+        # entry first, to preview, to compare hashes, or to skip a no-op write.
+        original = None
+        if dry_run or expected_hash is not None or not reload or validate:
+            original = await read_list_entry(hass, "automations.yaml", automation_id)
+            original_hash = _automation_config_hash(original)
+            sentinel = object()
+            changed = sorted(
+                key
+                for key in original.keys() | new_config.keys()
+                if original.get(key, sentinel) != new_config.get(key, sentinel)
+            )
+            if dry_run:
+                return result(
+                    f"PREVIEW ONLY for {automation_id}; changed top-level keys: {changed}. "
+                    f"Original hash: {original_hash}. No files modified or reloaded. "
+                    "Pass this hash as expected_hash when applying the update."
+                )
+            if expected_hash is not None and expected_hash != original_hash:
+                return error_result(
+                    "Error updating automation: changed since preview; expected_hash "
+                    "does not match. Run dry_run again before updating."
+                )
+            if not changed:
+                suffix = await async_icon_suffix(
+                    hass, arguments, "automation", "automation", automation_id
+                )
+                if suffix:
+                    return result(f"Successfully updated automation icon{suffix}")
+                return result(f"Automation {automation_id} unchanged; no action needed")
+
+        backup = await update_list_entry(
             hass,
             "automations.yaml",
-            arguments["automation_id"],
-            arguments["config"],
+            automation_id,
+            new_config,
             "automation",
+            expected=original,
+            backup=validate,
+            reload=reload and not validate,
         )
-        return {"content": [{"type": "text", "text": "Successfully updated automation"}]}
-    except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error updating automation: {str(e)}"}]}
+        if validate:
+            path = hass.config.path("automations.yaml")
+            try:
+                check = await _run_config_check(hass)
+                if not check["valid"]:
+                    raise ValueError(f"HA config validation failed: {check['errors']}")
+            except Exception as exc:
+                try:
+                    await hass.async_add_executor_job(os.replace, backup, path)
+                except Exception as restore_exc:
+                    return error_result(
+                        f"Error updating automation: validation failed ({exc}); "
+                        f"CRITICAL: rollback failed ({restore_exc}). Backup: {backup}"
+                    )
+                return error_result(
+                    f"Error updating automation: validation failed ({exc}); "
+                    "automations.yaml restored without reload."
+                )
+            await hass.async_add_executor_job(os.unlink, backup)
+            if reload:
+                await hass.services.async_call("automation", "reload", blocking=True)
+
+        suffix = await async_icon_suffix(hass, arguments, "automation", "automation", automation_id)
+        details = []
+        if validate:
+            details.append("config validated")
+        if original is not None:
+            details.append("automations reloaded" if reload else "no reload performed")
+        tail = f" ({', '.join(details)})" if details else ""
+        return result(f"Successfully updated automation{suffix}{tail}")
+    except Exception as exc:
+        return error_result(f"Error updating automation: {exc}")
 
 
 @register_tool(
@@ -115,7 +245,7 @@ async def delete_automation(hass: HomeAssistant, arguments: dict[str, Any]) -> d
         await delete_list_entry(hass, "automations.yaml", arguments["automation_id"], "automation")
         return {"content": [{"type": "text", "text": "Successfully deleted automation"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error deleting automation: {str(e)}"}]}
+        return error_result(f"Error deleting automation: {str(e)}")
 
 
 @register_tool(
@@ -133,11 +263,9 @@ async def list_automations(hass: HomeAssistant, arguments: dict[str, Any]) -> di
 
     try:
         entries = await read_list_entries(hass, "automations.yaml")
-        return {
-            "content": [{"type": "text", "text": json.dumps(entries, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entries)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error listing automations: {str(e)}"}]}
+        return error_result(f"Error listing automations: {str(e)}")
 
 
 @register_tool(
@@ -161,11 +289,9 @@ async def get_automation_config(hass: HomeAssistant, arguments: dict[str, Any]) 
 
     try:
         entry = await read_list_entry(hass, "automations.yaml", arguments["automation_id"])
-        return {
-            "content": [{"type": "text", "text": json.dumps(entry, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entry)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error getting automation config: {str(e)}"}]}
+        return error_result(f"Error getting automation config: {str(e)}")
 
 
 # --- Scene Tools ---
@@ -180,7 +306,9 @@ async def get_automation_config(hass: HomeAssistant, arguments: dict[str, Any]) 
             "config": {
                 "type": "object",
                 "description": "Scene configuration (name, entities, etc.)",
-            }
+            },
+            "category": CATEGORY_PROPERTY,
+            "icon": ICON_PROPERTY,
         },
         "required": ["config"],
     },
@@ -192,11 +320,16 @@ async def create_scene(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
 
     try:
         entry_id = await create_list_entry(hass, "scenes.yaml", arguments["config"], "scene")
+        # Scenes from scenes.yaml belong to the "homeassistant" scene platform.
+        suffix = await async_category_suffix(hass, arguments, "scene", "homeassistant", entry_id)
+        suffix += await async_icon_suffix(hass, arguments, "scene", "homeassistant", entry_id)
         return {
-            "content": [{"type": "text", "text": f"Successfully created scene with id: {entry_id}"}]
+            "content": [
+                {"type": "text", "text": f"Successfully created scene with id: {entry_id}{suffix}"}
+            ]
         }
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error creating scene: {str(e)}"}]}
+        return error_result(f"Error creating scene: {str(e)}")
 
 
 @register_tool(
@@ -213,6 +346,7 @@ async def create_scene(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
                 "type": "object",
                 "description": "Updated scene configuration (name, entities, etc.)",
             },
+            "icon": ICON_PROPERTY,
         },
         "required": ["scene_id", "config"],
     },
@@ -226,9 +360,12 @@ async def update_scene(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
         await update_list_entry(
             hass, "scenes.yaml", arguments["scene_id"], arguments["config"], "scene"
         )
-        return {"content": [{"type": "text", "text": "Successfully updated scene"}]}
+        suffix = await async_icon_suffix(
+            hass, arguments, "scene", "homeassistant", arguments["scene_id"]
+        )
+        return {"content": [{"type": "text", "text": f"Successfully updated scene{suffix}"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error updating scene: {str(e)}"}]}
+        return error_result(f"Error updating scene: {str(e)}")
 
 
 @register_tool(
@@ -254,7 +391,7 @@ async def delete_scene(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
         await delete_list_entry(hass, "scenes.yaml", arguments["scene_id"], "scene")
         return {"content": [{"type": "text", "text": "Successfully deleted scene"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error deleting scene: {str(e)}"}]}
+        return error_result(f"Error deleting scene: {str(e)}")
 
 
 @register_tool(
@@ -272,11 +409,9 @@ async def list_scenes(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[st
 
     try:
         entries = await read_list_entries(hass, "scenes.yaml")
-        return {
-            "content": [{"type": "text", "text": json.dumps(entries, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entries)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error listing scenes: {str(e)}"}]}
+        return error_result(f"Error listing scenes: {str(e)}")
 
 
 @register_tool(
@@ -300,11 +435,9 @@ async def get_scene_config(hass: HomeAssistant, arguments: dict[str, Any]) -> di
 
     try:
         entry = await read_list_entry(hass, "scenes.yaml", arguments["scene_id"])
-        return {
-            "content": [{"type": "text", "text": json.dumps(entry, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entry)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error getting scene config: {str(e)}"}]}
+        return error_result(f"Error getting scene config: {str(e)}")
 
 
 # --- Script Tools ---
@@ -324,6 +457,8 @@ async def get_scene_config(hass: HomeAssistant, arguments: dict[str, Any]) -> di
                 "type": "object",
                 "description": "Script configuration (alias, sequence, mode, etc.)",
             },
+            "category": CATEGORY_PROPERTY,
+            "icon": ICON_PROPERTY,
         },
         "required": ["key", "config"],
     },
@@ -337,11 +472,15 @@ async def create_script(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
         key = await create_dict_entry(
             hass, "scripts.yaml", arguments["key"], arguments["config"], "script"
         )
+        suffix = await async_category_suffix(hass, arguments, "script", "script", key)
+        suffix += await async_icon_suffix(hass, arguments, "script", "script", key)
         return {
-            "content": [{"type": "text", "text": f"Successfully created script with key: {key}"}]
+            "content": [
+                {"type": "text", "text": f"Successfully created script with key: {key}{suffix}"}
+            ]
         }
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error creating script: {str(e)}"}]}
+        return error_result(f"Error creating script: {str(e)}")
 
 
 @register_tool(
@@ -358,6 +497,7 @@ async def create_script(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
                 "type": "object",
                 "description": "Updated script configuration (alias, sequence, mode, etc.)",
             },
+            "icon": ICON_PROPERTY,
         },
         "required": ["key", "config"],
     },
@@ -371,9 +511,10 @@ async def update_script(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
         await update_dict_entry(
             hass, "scripts.yaml", arguments["key"], arguments["config"], "script"
         )
-        return {"content": [{"type": "text", "text": "Successfully updated script"}]}
+        suffix = await async_icon_suffix(hass, arguments, "script", "script", arguments["key"])
+        return {"content": [{"type": "text", "text": f"Successfully updated script{suffix}"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error updating script: {str(e)}"}]}
+        return error_result(f"Error updating script: {str(e)}")
 
 
 @register_tool(
@@ -399,7 +540,7 @@ async def delete_script(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
         await delete_dict_entry(hass, "scripts.yaml", arguments["key"], "script")
         return {"content": [{"type": "text", "text": "Successfully deleted script"}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error deleting script: {str(e)}"}]}
+        return error_result(f"Error deleting script: {str(e)}")
 
 
 @register_tool(
@@ -417,11 +558,9 @@ async def list_scripts(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
 
     try:
         entries = await read_dict_entries(hass, "scripts.yaml")
-        return {
-            "content": [{"type": "text", "text": json.dumps(entries, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entries)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error listing scripts: {str(e)}"}]}
+        return error_result(f"Error listing scripts: {str(e)}")
 
 
 @register_tool(
@@ -445,8 +584,6 @@ async def get_script_config(hass: HomeAssistant, arguments: dict[str, Any]) -> d
 
     try:
         entry = await read_dict_entry(hass, "scripts.yaml", arguments["key"])
-        return {
-            "content": [{"type": "text", "text": json.dumps(entry, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(entry)}]}
     except Exception as e:
-        return {"content": [{"type": "text", "text": f"Error getting script config: {str(e)}"}]}
+        return error_result(f"Error getting script config: {str(e)}")

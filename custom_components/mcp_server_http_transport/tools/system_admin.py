@@ -1,7 +1,7 @@
 """System administration and diagnostic tools."""
 
-import json
 import logging
+import re
 from collections import deque
 from datetime import datetime
 from typing import Any
@@ -12,11 +12,61 @@ from homeassistant.core import HomeAssistant
 from . import (
     ANNOTATION_DESTRUCTIVE,
     ANNOTATION_READ_ONLY,
-    _HAJSONEncoder,
+    caller_context,
+    current_caller,
+    dumps,
+    error_result,
     register_tool,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+_REDACTED = "<redacted>"
+
+_AUTHORIZATION_RE = re.compile(
+    r"""(\bauthorization["']?\s*[:=]\s*["']?)([^\r\n"']+)""", re.IGNORECASE
+)
+_BEARER_RE = re.compile(r"(\bbearer\s+)([A-Za-z0-9\-._~+/]+=*)", re.IGNORECASE)
+_URL_CREDENTIALS_RE = re.compile(r"(://)[^/\s:@]+:[^/\s]*@")
+_JWT_RE = re.compile(
+    r"(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+(?![A-Za-z0-9_\-])"
+)
+_SECRET_PARAM_RE = re.compile(
+    r"(?<![A-Za-z0-9])"
+    r"(access_token|token|api_key|apikey|api-key|key|password|secret|auth|signature|sig)"
+    r"(=)"
+    r"[^\s&\"'<>#)\]},;]+",
+    re.IGNORECASE,
+)
+_SECRET_FIELD_RE = re.compile(
+    r"""(["'](?:[A-Za-z0-9_\-]*(?:token|password|secret|api_?key))["']\s*:\s*)(["'])[^"'\r\n]*\2""",
+    re.IGNORECASE,
+)
+# A bare word after "Bearer" is usually prose, so a token must look like one.
+_MIN_BEARER_WORD_LENGTH = 16
+
+
+def _redact_bearer(match: re.Match[str]) -> str:
+    token = match.group(2)
+    if len(token) >= _MIN_BEARER_WORD_LENGTH or any(c.isdigit() or c == "." for c in token):
+        return f"{match.group(1)}{_REDACTED}"
+    return match.group(0)
+
+
+def redact_log_text(text: str) -> str:
+    """Mask credentials that commonly leak into log lines.
+
+    Covers Authorization headers, bearer tokens, JWT-shaped values (which includes
+    Home Assistant long-lived access tokens), credentials embedded in URLs, and
+    values of secret-looking query parameters or quoted mapping fields. Text with
+    nothing matching is returned unchanged.
+    """
+    text = _AUTHORIZATION_RE.sub(rf"\g<1>{_REDACTED}", text)
+    text = _BEARER_RE.sub(_redact_bearer, text)
+    text = _URL_CREDENTIALS_RE.sub(rf"\g<1>{_REDACTED}@", text)
+    text = _JWT_RE.sub(_REDACTED, text)
+    text = _SECRET_PARAM_RE.sub(rf"\g<1>\g<2>{_REDACTED}", text)
+    return _SECRET_FIELD_RE.sub(rf"\g<1>\g<2>{_REDACTED}\g<2>", text)
 
 
 @register_tool(
@@ -24,7 +74,9 @@ _LOGGER = logging.getLogger(__name__)
     description=(
         "Fetch the Home Assistant error log. Returns the last N lines of the log file. "
         "If on-disk file logging is disabled, falls back to the recent WARNING/ERROR "
-        "entries Home Assistant keeps in memory"
+        "entries Home Assistant keeps in memory. Tokens, API keys, and URL credentials "
+        "are redacted from the output, but it is still a raw log and may contain other "
+        "sensitive details such as hostnames, IP addresses, and entity names"
     ),
     input_schema={
         "type": "object",
@@ -44,31 +96,27 @@ async def get_error_log(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[
 
     def _read_log():
         with open(log_path) as f:
-            return "".join(deque(f, maxlen=lines))
+            return redact_log_text("".join(deque(f, maxlen=lines)))
 
     try:
         log_text = await hass.async_add_executor_job(_read_log)
         return {"content": [{"type": "text", "text": log_text}]}
     except FileNotFoundError:
         fallback = _read_system_log_buffer(hass, lines)
-        if fallback is not None:
+        if fallback:
             return {"content": [{"type": "text", "text": fallback}]}
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": (
-                        f"Log file not found at {log_path}, and Home Assistant's in-memory "
-                        "system log buffer is empty or unavailable. Home Assistant may not be "
-                        "configured to write logs to disk; enable file logging via the "
-                        "'logger:' integration in configuration.yaml."
-                    ),
-                }
-            ]
-        }
+        if fallback is not None:
+            nothing = "No warnings or errors have been logged since Home Assistant started."
+            return {"content": [{"type": "text", "text": nothing}]}
+        return error_result(
+            f"Log file not found at {log_path}, and Home Assistant's in-memory "
+            "system log buffer is unavailable. Home Assistant may not be "
+            "configured to write logs to disk; enable file logging via the "
+            "'logger:' integration in configuration.yaml."
+        )
     except Exception as e:
         _LOGGER.error("Error reading error log: %s", e)
-        return {"content": [{"type": "text", "text": f"Error reading error log: {str(e)}"}]}
+        return error_result(f"Error reading error log: {str(e)}")
 
 
 def _read_system_log_buffer(hass: HomeAssistant, limit: int) -> str | None:
@@ -77,7 +125,8 @@ def _read_system_log_buffer(hass: HomeAssistant, limit: int) -> str | None:
     The system_log component keeps a deduplicated buffer of recent warning and
     error records in memory regardless of whether on-disk file logging is
     enabled, so it gives useful output on installs where home-assistant.log is
-    absent. Returns None when the component is unavailable or the buffer is empty.
+    absent. Returns None when the component is unavailable, and an empty string
+    when it is there and has recorded nothing.
     """
     handler = hass.data.get("system_log")
     to_list = getattr(getattr(handler, "records", None), "to_list", None)
@@ -89,10 +138,12 @@ def _read_system_log_buffer(hass: HomeAssistant, limit: int) -> str | None:
     # rather than escaping as an internal error.
     try:
         entries = to_list()
-        if not isinstance(entries, list) or not entries:
+        if not isinstance(entries, list):
             return None
+        if not entries:
+            return ""
         shown = entries[: max(1, limit)]
-        formatted = "\n".join(_format_system_log_entry(entry) for entry in shown)
+        formatted = redact_log_text("\n".join(_format_system_log_entry(entry) for entry in shown))
     except Exception as e:
         _LOGGER.debug("Could not read system log buffer: %s", e)
         return None
@@ -162,24 +213,25 @@ async def restart_ha(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[str
     confirm = arguments.get("confirm", False)
 
     if confirm is not True:
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": (
-                        "Restart requires confirm=true. "
-                        "This will restart Home Assistant and temporarily interrupt all operations."
-                    ),
-                }
-            ]
-        }
+        return error_result(
+            "Restart requires confirm=true. "
+            "This will restart Home Assistant and temporarily interrupt all operations."
+        )
+
+    # The restart is not awaited, so Home Assistant's refusal of a
+    # non-administrator would only reach its log.
+    caller = current_caller()
+    if caller is not None and not caller.user.is_admin:
+        return error_result("Error: restarting Home Assistant requires an administrator account")
 
     try:
-        await hass.services.async_call("homeassistant", "restart", blocking=False)
+        await hass.services.async_call(
+            "homeassistant", "restart", blocking=False, context=caller_context()
+        )
         return {"content": [{"type": "text", "text": "Home Assistant restart has been initiated"}]}
     except Exception as e:
         _LOGGER.error("Error restarting Home Assistant: %s", e)
-        return {"content": [{"type": "text", "text": f"Error restarting Home Assistant: {str(e)}"}]}
+        return error_result(f"Error restarting Home Assistant: {str(e)}")
 
 
 @register_tool(
@@ -217,7 +269,7 @@ async def get_system_status(hass: HomeAssistant, arguments: dict[str, Any]) -> d
         "integration_count": integration_count,
     }
 
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 @register_tool(
@@ -268,7 +320,7 @@ async def get_domain_stats(hass: HomeAssistant, arguments: dict[str, Any]) -> di
         "examples": examples,
     }
 
-    return {"content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]}
+    return {"content": [{"type": "text", "text": dumps(result)}]}
 
 
 @register_tool(
@@ -294,17 +346,19 @@ async def check_config(hass: HomeAssistant, arguments: dict[str, Any]) -> dict[s
             "valid": len(errors) == 0,
             "errors": errors,
         }
-        return {
-            "content": [{"type": "text", "text": json.dumps(result, indent=2, cls=_HAJSONEncoder)}]
-        }
+        return {"content": [{"type": "text", "text": dumps(result)}]}
     except Exception as e:
         _LOGGER.error("Error checking config: %s", e)
-        return {"content": [{"type": "text", "text": f"Error checking config: {str(e)}"}]}
+        return error_result(f"Error checking config: {str(e)}")
 
 
 @register_tool(
     name="list_integrations",
-    description="List installed integrations and their status",
+    description=(
+        "List installed integrations and their status, whether each config entry is "
+        "disabled, and whether it has an options flow (start_options_flow) or can be "
+        "reconfigured (start_reconfigure_flow)"
+    ),
     input_schema={
         "type": "object",
         "properties": {},
@@ -320,12 +374,11 @@ async def list_integrations(hass: HomeAssistant, arguments: dict[str, Any]) -> d
             "title": entry.title,
             "state": str(entry.state),
             "entry_id": entry.entry_id,
+            "disabled_by": entry.disabled_by,
+            "supports_options": entry.supports_options,
+            "supports_reconfigure": entry.supports_reconfigure,
         }
         for entry in entries
     ]
 
-    return {
-        "content": [
-            {"type": "text", "text": json.dumps(integrations, indent=2, cls=_HAJSONEncoder)}
-        ]
-    }
+    return {"content": [{"type": "text", "text": dumps(integrations)}]}
